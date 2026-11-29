@@ -1,0 +1,99 @@
+# Builds the module from source. Contributors send source and patches; the native binaries the module
+# ships are compiled here (tools/ci-native.sh) and checked against the committed copies, and a version tag
+# gets the zip built from them. Pull requests also run the contribution policy (tools/ci-policy.sh).
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  NDK_VERSION: 28.2.13676358   # reproduces the committed device/files binaries byte for byte
+
+jobs:
+  policy:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Contributor pull requests carry source, not binaries
+        run: tools/ci-policy.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.repo.full_name != github.repository }}"
+
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install the Android NDK
+        run: |
+          sdkm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkm" --licenses > /dev/null || true
+          "$sdkm" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Build the native binaries from source
+        run: tools/ci-native.sh "${{ github.event.pull_request.base.sha }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native
+          path: |
+            device/files/hidemnt
+            device/files/omcdec
+            device/files/efstool
+            device/files/libC2paDps-shim.so
+          if-no-files-found: error
+
+  module:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: native
+          path: device/files
+      - name: Build the module zip
+        run: bash module/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-zip
+          path: out/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: module
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: module-zip
+          path: out
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -n 's/^version=//p' module/module.prop | head -n 1)
+          [ "$ver" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME, but module/module.prop says $ver"; exit 1; }
+          z=out/s23-ultra-tweaks-$ver.zip
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$z" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$z" --draft --title "$GITHUB_REF_NAME" \
+              --notes "Built by CI from $GITHUB_SHA. Add the changelog, then publish."
+          fi
