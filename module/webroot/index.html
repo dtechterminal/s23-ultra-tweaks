@@ -302,6 +302,8 @@ details .inner { padding: 0 16px 14px; }
       <div class="btns">
         <button class="btn" id="refresh" type="button">Refresh status</button>
         <button class="btn" id="report" type="button">Make a bug report</button>
+        <button class="btn primary" id="qsupdate" type="button" hidden>Update Quick Share in Galaxy Store</button>
+        <button class="btn" id="gmsstore" type="button" hidden>Check Play services in Play Store</button>
         <button class="btn" id="airdroptest" type="button">Record an AirDrop test</button>
         <button class="btn" id="wifi7page" type="button">Open Wi-Fi 7 settings page</button>
         <button class="btn danger" id="unflag" type="button">Remove Play services flags</button>
@@ -813,6 +815,7 @@ function renderStatus() {
     ul.append(h("li", {}, h("span", { class: "dot", "aria-hidden": "true" }), h("span", { text: NAME[id] || id })));
   }
   if (S.probe.module === false) ul.append(h("li", { class: "muted small", text: "Running from install.sh's copy, not the module." }));
+  checkAppUpdates();
 }
 
 function showMain() {
@@ -1012,6 +1015,36 @@ async function refresh(btn, resume = true) {
   finally { if (btn) { btn.disabled = false; btn.textContent = "Refresh status"; } }
 }
 
+// AirDrop runs on Quick Share and Play services: offer their store pages. The Galaxy Store says whether
+// Quick Share has an update; Google has no such check, so Play services gets a plain "check" button.
+let appUpdChecked = false;
+async function checkAppUpdates() {
+  const on = (S.probe.tweaks || []).some(t => t.id === "airdrop" && t.active);
+  const qs = $("qsupdate"), gms = $("gmsstore");
+  if (!on) { qs.hidden = true; gms.hidden = true; return; }
+  gms.hidden = false;
+  if (appUpdChecked) return;
+  appUpdChecked = true;
+  const r = await exec(TW + " appupdates", 20000);
+  if (r.errno !== 0) return;   // offline or the store didn't answer: no button
+  for (const line of r.stdout.trim().split("\n")) {
+    const [id, have, state, avail] = line.split(" ");
+    if (id === "qs" && state === "update") {
+      qs.textContent = "Update Quick Share in Galaxy Store (" + have + (avail && avail !== have ? " → " + avail : "") + ")";
+      qs.hidden = false;
+    }
+    if (id === "gms" && have) gms.textContent = "Check Play services in Play Store (" + have + ")";
+  }
+}
+async function onStorePage(e, app, name) {
+  const b = e.target; b.disabled = true;
+  const r = await exec(TW + " storepage " + app, 15000);
+  b.disabled = false;
+  if (r.errno !== 0) { showError("Couldn't open " + name, r); return; }
+  toast("Opening " + name + ". After updating, apply again if AirDrop stops showing");
+  if (app === "qs") { appUpdChecked = false; b.hidden = true; }
+}
+
 async function onWifi7Page(e) {
   const b = e.target; b.disabled = true;
   const r = await exec(TW + " wifi7page", 15000);
@@ -1111,6 +1144,8 @@ function wire() {
   $("autostart").addEventListener("change", onAutostart);
   $("refresh").addEventListener("click", e => refresh(e.target));
   $("wifi7page").addEventListener("click", onWifi7Page);
+  $("qsupdate").addEventListener("click", e => onStorePage(e, "qs", "Quick Share in Galaxy Store"));
+  $("gmsstore").addEventListener("click", e => onStorePage(e, "gms", "Play services in Play Store"));
   $("unflag").addEventListener("click", onUnflag);
   $("report").addEventListener("click", onReport);
   $("airdroptest").addEventListener("click", onAirdropTest);
@@ -1237,6 +1272,8 @@ function installMock() {
     }
     if (/tweaks\.sh autostart$/.test(cmd)) return [0, "autostart " + (st.autostart ? "on" : "off") + "\n", "", 200];
     if (/tweaks\.sh unflag$/.test(cmd)) return [0, "Play services flag overrides removed\n", "", 1500];
+    if (/tweaks\.sh appupdates$/.test(cmd)) return [0, "qs 13.9.10.5 update 13.9.12.3\ngms 26.45.31 unknown\n", "", 800];
+    if (/tweaks\.sh storepage (qs|gms)$/.test(cmd)) return [0, "Starting: Intent { act=android.intent.action.VIEW }\n", "", 300];
     if (/tweaks\.sh wifi7page$/.test(cmd)) return [0, "Starting: Intent { cmp=com.android.settings/.Settings$WifiLabsSettingsActivity }\n", "", 300];
     if (cmd.includes("/proc/uptime") && cmd.includes("tweaks.log")) {
       const lt = logText(), up = ((now() - st.bootAt) / 1000).toFixed(2);

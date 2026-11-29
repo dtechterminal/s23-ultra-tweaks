@@ -18,6 +18,8 @@
 #                     boot, then KernelSU runs the module's service.sh (module) or a script in
 #                     /data/adb/service.d (install.sh). Both call "boot".
 #   boot              (internal) the automatic apply at boot
+#   appupdates        whether Quick Share has a Galaxy Store update (and the Play services version)
+#   storepage qs|gms  open Quick Share in the Galaxy Store or Play services in the Play Store
 #   wifi7page         open Samsung's hidden "Wi-Fi 7 mode" settings page (Wi-Fi Labs)
 #   loop | guard      (internal) keep mosey_server running / reboot cleanly on a Wi-Fi firmware crash
 #   moseyheal         (internal) restart Mosey when its AirDrop network outlives mosey0
@@ -54,6 +56,7 @@ APPLY_LOCK=/dev/s23tweaks_apply.lock         # /dev is tmpfs: locks never surviv
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
 TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
+QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
 # All are One UI 9 build GZIF on GKI kernel 34343818, and their whole Wi-Fi stack (cnss2, mhi, cfg80211,
 # mac80211, ipa) has the same code and symbol CRCs as S918WVLU8GZIF, which the modules are built on.
@@ -3340,6 +3343,33 @@ boot)
   if grep -q DONE $L; then blog "done"; note "Applied: $t"
   else f=$(grep FAILED $L | tail -1 | cut -d' ' -f2-); blog "failed: $f"; note "Applying the tweaks failed: $f. Details: $L"; fi
   ;;
+appupdates)
+  # One line per app AirDrop runs on: "<id> <installed versionName> <state> [<store versionName>]".
+  # Quick Share: the Galaxy Store's update check (sends only model, sales code, carrier and Android
+  # version). Play services: Google has no public check, so its state is always "unknown".
+  ver() { dumpsys package $1 2>/dev/null | grep -m1 -oE "version$2=[^ ]+" | cut -d= -f2; }
+  qv=$(ver $QS_PKG Name); qc=$(ver $QS_PKG Code)
+  if [ -n "$qc" ]; then
+    op=$(getprop gsm.sim.operator.numeric | tr ',' '\n' | grep -m1 -E '^[0-9]{5,6}$')
+    u="https://vas.samsungapps.com/stub/stubUpdateCheck.as?appId=$QS_PKG&versionCode=$qc&deviceId=$(getprop ro.product.model)&mcc=$(echo $op | cut -c1-3)&mnc=$(echo $op | cut -c4-)&csc=$(getprop ro.csc.sales_code)&sdkVer=$(getprop ro.build.version.sdk)&pd=0"
+    mkdir -p $R; x=$R/qs-update.xml; rm -f $x
+    if dl "$u" $x 2>/dev/null; then
+      sv=$(sed -n 's:.*<versionName>\(.*\)</versionName>.*:\1:p' $x)
+      case "$(sed -n 's:.*<resultCode>\(.*\)</resultCode>.*:\1:p' $x)" in
+        2) echo "qs $qv update $sv" ;; 1) echo "qs $qv current $sv" ;; *) echo "qs $qv unknown" ;; esac
+    else echo "qs $qv unknown"; fi
+    rm -f $x
+  fi
+  gv=$(ver com.google.android.gms Name); [ -n "$gv" ] && echo "gms $gv unknown"
+  ;;
+storepage)
+  # Open the app's page in its store: Quick Share in the Galaxy Store, Play services in the Play Store
+  case "$2" in
+    qs) am start -a android.intent.action.VIEW -d "samsungapps://ProductDetail/$QS_PKG" -p com.sec.android.app.samsungapps ;;
+    gms) am start -a android.intent.action.VIEW -d "market://details?id=com.google.android.gms" -p com.android.vending ;;
+    *) echo "usage: tweaks.sh storepage qs|gms" >&2; exit 2 ;;
+  esac
+  ;;
 wifi7page)
   # Samsung ships this page on the S23, but its entry in Wi-Fi Labs is hard-coded as unsupported
   # (WifiLabs7ModeSettingsController.getAvailabilityStatus() returns 3). The page itself has no
@@ -3347,5 +3377,5 @@ wifi7page)
   am start -n com.android.settings/.SubSettings \
     --es :settings:show_fragment com.samsung.android.settings.wifi.develop.WifiLabs7ModeSettingsFragment
   ;;
-*) echo "usage: tweaks.sh start|apply \"<tweaks>\" | probe | status | unflag | dual5g-restore | autostart on|off | wifi7page"; exit 2 ;;
+*) echo "usage: tweaks.sh start|apply \"<tweaks>\" | probe | status | unflag | dual5g-restore | autostart on|off | appupdates | storepage qs|gms | wifi7page"; exit 2 ;;
 esac
