@@ -1,0 +1,108 @@
+# Turns payloads/inputs.txt into the `inputs` release: downloads each firmware with an input that isn't pinned
+# or uploaded yet from Samsung's servers, extracts the listed files (tools/fwfetch.sh), checks them against
+# their pins and uploads each as <sha256>. A "survey <id>" line lists every file of that firmware instead.
+name: inputs
+
+on:
+  push:
+    paths:
+      - payloads/inputs.txt
+      - tools/fwfetch.sh
+      - tools/lpunpack.py
+      - tools/inputs.py
+      - .github/workflows/inputs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inputs
+  cancel-in-progress: false
+
+env:
+  SAMLOADER_URL: https://github.com/topjohnwu/samloader-rs/releases/download/2.2.0/samloader-v2.2.0-linux-x86_64.zip
+  SAMLOADER_SHA256: f6029dcce75b8a66acc1975529085c53903f7cdb35505e0ac0a973f2652480ff
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      fetch: ${{ steps.plan.outputs.fetch }}
+      survey: ${{ steps.plan.outputs.survey }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view inputs > /dev/null 2>&1 || gh release create inputs --prerelease --title "Payload inputs" \
+            --notes "Unmodified vendor files the payloads are built from, each named by its SHA-256. See payloads/inputs.txt."
+          gh release view inputs --json assets -q '.assets[].name' > assets.txt
+          plan=$(python3 -I tools/inputs.py plan assets.txt); echo "$plan"
+          echo "fetch=$(echo "$plan" | jq -c .fetch)" >> "$GITHUB_OUTPUT"
+          echo "survey=$(echo "$plan" | jq -c .survey)" >> "$GITHUB_OUTPUT"
+
+  fetch:
+    needs: plan
+    if: needs.plan.outputs.fetch != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        fw: ${{ fromJSON(needs.plan.outputs.fetch) }}
+    steps:
+      - uses: actions/checkout@v7
+      - &tools
+        name: Install the firmware tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lz4 android-sdk-libsparse-utils erofs-utils e2fsprogs > /dev/null
+          curl -fsSL -o "$RUNNER_TEMP/samloader.zip" "$SAMLOADER_URL"
+          echo "$SAMLOADER_SHA256  $RUNNER_TEMP/samloader.zip" | sha256sum -c -
+          unzip -q -d "$RUNNER_TEMP/bin" "$RUNNER_TEMP/samloader.zip"; chmod 755 "$RUNNER_TEMP/bin/samloader"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          sudo mkdir -p /mnt/fw && sudo chown "$USER" /mnt/fw && df -h /mnt
+      - name: Download ${{ matrix.fw }} and extract its inputs
+        run: |
+          set -- $(python3 -I tools/inputs.py fetch-args "${{ matrix.fw }}"); m=$1 r=$2 v=$3; shift 3
+          tools/fwfetch.sh "$m" "$r" "$v" /mnt/fw/work /mnt/fw/out "$@"
+      - name: Check and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view inputs --json assets -q '.assets[].name' > assets.txt
+          python3 -I tools/inputs.py collect "${{ matrix.fw }}" /mnt/fw/out /mnt/fw/up assets.txt | tee lines.txt
+          for f in /mnt/fw/up/*; do [ -e "$f" ] && gh release upload inputs "$f"; done
+          { echo '### ${{ matrix.fw }}: inputs.txt lines'; echo '```'; cat lines.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  survey:
+    needs: plan
+    if: needs.plan.outputs.survey != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fw: ${{ fromJSON(needs.plan.outputs.survey) }}
+    steps:
+      - uses: actions/checkout@v7
+      - *tools
+      - name: List every file of ${{ matrix.fw }}
+        run: |
+          set -- $(python3 -I tools/inputs.py fetch-args "${{ matrix.fw }}"); m=$1 r=$2 v=$3
+          parts="system vendor system_ext product odm"
+          tools/fwfetch.sh "$m" "$r" "$v" /mnt/fw/work /mnt/fw/out $(for p in $parts; do echo "$p:"; done)
+          for p in $parts; do
+            mkdir -p /mnt/fw/x/$p && fsck.erofs --extract=/mnt/fw/x/$p /mnt/fw/out/$p.img > /dev/null && rm /mnt/fw/out/$p.img
+            (cd /mnt/fw/x && find $p -type f -print0 | sort -z | xargs -0 sha256sum) >> survey-${{ matrix.fw }}.txt
+            rm -rf /mnt/fw/x/$p
+          done
+          wc -l survey-${{ matrix.fw }}.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: survey-${{ matrix.fw }}
+          path: survey-${{ matrix.fw }}.txt

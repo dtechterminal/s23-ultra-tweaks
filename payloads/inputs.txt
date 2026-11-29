@@ -1,0 +1,23 @@
+# The unmodified vendor files the payloads are built from. CI downloads each firmware from Samsung's servers
+# (.github/workflows/inputs.yml, tools/fwfetch.sh) and keeps every file here in the `inputs` release, named by
+# its SHA-256, so payload builds don't depend on Samsung still serving that firmware. Anyone with the same
+# firmware can check a file: extract it and compare its SHA-256.
+#
+# firmware <id> <model> <region> <version: PDA/CSC/MODEM/... as `samloader check-update -a` prints it>
+firmware S918W SM-S918W XAC S918WVLU8GZIF/S918WOYV8GZIF/S918WVLU8GZIF/S918WVLU8GZIF
+firmware S918B SM-S918B EUX S918BXXUAGZIF/S918BOXMAGZIF/S918BXXUAGZIF/S918BXXUAGZIF
+firmware S918U1 SM-S918U1 XAA S918U1UEU8GZIF/S918U1OYM8GZIF/S918U1UEU8GZIF/S918U1UEU8GZIF
+firmware S928B SM-S928B EUX S928BXXS6EZK1/S928BOXM6EZK1/S928BXXS6EZK1/S928BXXS6EZK1
+#
+# survey <firmware id>: CI lists the SHA-256 of every file in that firmware's partitions (artifact
+# survey-<id>), to find where a payload's files come from. Remove the line once they're mapped.
+survey S928B
+#
+# <name> <firmware id> <image>:<path> <sha256, or - until CI has fetched it>
+S918W/services.jar        S918W  system:system/framework/services.jar                            -
+S918W/SystemUI.apk        S918W  system_ext:priv-app/SystemUI/SystemUI.apk                       -
+S918W/AODService_v80.apk  S918W  system:system/priv-app/AODService_v80/AODService_v80.apk        -
+S918B/services.jar        S918B  system:system/framework/services.jar                            -
+S918B/SystemUI.apk        S918B  system_ext:priv-app/SystemUI/SystemUI.apk                       -
+S918B/AODService_v80.apk  S918B  system:system/priv-app/AODService_v80/AODService_v80.apk        -
+S918U1/services.jar       S918U1 system:system/framework/services.jar                            -
