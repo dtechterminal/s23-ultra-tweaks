@@ -8,16 +8,25 @@ firmware S918W SM-S918W XAC S918WVLU8GZIF/S918WOYV8GZIF/S918WVLU8GZIF/S918WVLU8G
 firmware S918B SM-S918B EUX S918BXXUAGZIF/S918BOXMAGZIF/S918BXXUAGZIF/S918BXXUAGZIF
 firmware S918U1 SM-S918U1 XAA S918U1UEU8GZIF/S918U1OYM8GZIF/S918U1UEU8GZIF/S918U1UEU8GZIF
 firmware S928B SM-S928B EUX S928BXXS6EZK1/S928BOXM6EZK1/S928BXXS6EZK1/S928BXXS6EZK1
+firmware S928B-DZI1 SM-S928B EUX S928BXXS6DZI1/S928BOXM6DZI1/S928BXXS6DZI1/S928BXXS6DZI1
+firmware S928B-DZH2 SM-S928B EUX S928BXXS6DZH2/S928BOXM6DZH2/S928BXXS6DZH2/S928BXXS6DZH2
+firmware S918W-BWKA SM-S918W XAC S918WVLS2BWKA/S918WOYV2BWKA/S918WVLS2BWKA/S918WVLS2BWKA
 #
 # survey <firmware id>: CI lists the SHA-256 of every file in that firmware's partitions (artifact
 # survey-<id>), to find where a payload's files come from. Remove the line once they're mapped.
-survey S928B
+survey S928B-DZI1
+survey S928B-DZH2
+survey S918W-BWKA
 #
 # <name> <firmware id> <image>:<path> <sha256, or - until CI has fetched it>
-S918W/services.jar        S918W  system:system/framework/services.jar                            -
-S918W/SystemUI.apk        S918W  system_ext:priv-app/SystemUI/SystemUI.apk                       -
-S918W/AODService_v80.apk  S918W  system:system/priv-app/AODService_v80/AODService_v80.apk        -
-S918B/services.jar        S918B  system:system/framework/services.jar                            -
-S918B/SystemUI.apk        S918B  system_ext:priv-app/SystemUI/SystemUI.apk                       -
-S918B/AODService_v80.apk  S918B  system:system/priv-app/AODService_v80/AODService_v80.apk        -
-S918U1/services.jar       S918U1 system:system/framework/services.jar                            -
+S918W/services.jar        S918W  system:system/framework/services.jar                            1fbf490bb3cc539a2e12a1742f49d126b98b94e9978f1bfd54316c48fd35db6e
+S918W/SystemUI.apk        S918W  system_ext:priv-app/SystemUI/SystemUI.apk                       d8dc3179849acdb55fb76978249a4955470c27fde934cde2c56ec3a8bb1c781f
+S918W/AODService_v80.apk  S918W  system:system/priv-app/AODService_v80/AODService_v80.apk        feca0aa73ba61fc3bbf2bd4cfb9864d4a44645eb7d8294be09558605f3c63180
+S918B/services.jar        S918B  system:system/framework/services.jar                            51ee81270c083eeb2b3f54eabe52cc8092e9f36c8f74eb7f2c45be602dc89dc7
+S918B/SystemUI.apk        S918B  system_ext:priv-app/SystemUI/SystemUI.apk                       661ab562f2ad9897205a095ffcd1010afa4114fd76e7a2891e2a8b9847d346bb
+S918B/AODService_v80.apk  S918B  system:system/priv-app/AODService_v80/AODService_v80.apk        be98a4a32880f32d1e2447da0bc176baa1d4a14765927364f87806ac2ad1626c
+S918U1/services.jar       S918U1 system:system/framework/services.jar                            3b370304b10c04194acf17b1f950745e9e09579c7ffc90a7945adabdcb0a77a0
+#
+# <name> upload <where it's from>[,signer=<APK certificate SHA-256>] <sha256>: a file in no firmware listed here
+# (a Galaxy Store update), uploaded once by a maintainer. tools/payload.sh checks an APK's signer (apksigner).
+store/AODService-8.9.67.3.apk upload galaxy-store:com.samsung.android.app.aodservice@8.9.67.3,signer=34df0e7a9f1cf1892e45c056b4973cd81ccf148a4050d11aea4ac5a65f900a42 430e33b3e0a7a7f7502e07dcb3bc267807135440b8f6a11ca8ae36e5420f10d2

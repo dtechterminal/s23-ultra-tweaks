@@ -1,0 +1,100 @@
+# Builds every payload from its recipe (payloads/*.sh) and the pinned inputs (payloads/inputs.txt), with
+# tools/payload.sh, and checks each against its PAYLOADS pin in device/tweaks.sh. On main, a payload that
+# PAYLOADS pins to exactly what CI built, but that the payloads release hasn't got yet, is uploaded there:
+# payloads are published by CI, never by hand.
+name: payloads
+
+on:
+  push:
+    branches: ['**']
+    paths: &paths
+      - payloads/**
+      - tools/payload.sh
+      - tools/pack.py
+      - tools/zipnorm.py
+      - tools/inputs.py
+      - tools/hideksupatch.sh
+      - tools/chargewatts/**
+      - src/hideksu/**
+      - device/tweaks.sh
+      - .github/workflows/payloads.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APKTOOL_URL: https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+  APKTOOL_SHA256: dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      recipes: ${{ steps.list.outputs.recipes }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: echo "recipes=$(ls payloads/*.sh | xargs -n1 basename | sed 's/\.sh$//' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: ${{ fromJSON(needs.list.outputs.recipes) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+      - name: Install the build tools
+        run: |
+          sdkm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; root=$RUNNER_TEMP/sdk
+          yes | "$sdkm" --sdk_root="$root" --licenses > /dev/null || true
+          "$sdkm" --sdk_root="$root" --install "build-tools;37.0.0" "platforms;android-37.0" > /dev/null
+          echo "ANDROID_HOME=$root" >> "$GITHUB_ENV"
+          curl -fsSL -o "$RUNNER_TEMP/apktool.jar" "$APKTOOL_URL"
+          echo "$APKTOOL_SHA256  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\nexec java -jar "%s" "$@"\n' "$RUNNER_TEMP/apktool.jar" > "$RUNNER_TEMP/bin/apktool"
+          chmod 755 "$RUNNER_TEMP/bin/apktool"; echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "APKTOOL=$RUNNER_TEMP/apktool.jar" >> "$GITHUB_ENV"
+      - name: Build ${{ matrix.recipe }}
+        run: |
+          tools/payload.sh "payloads/${{ matrix.recipe }}.sh" out
+          { echo "### ${{ matrix.recipe }}: $(cat out/status)"; echo '```'; cat out/payloads-lines.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: payload-${{ matrix.recipe }}
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: payload-*
+          path: built
+      - name: Upload the payloads PAYLOADS pins to these builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(sed -n 's#^PAYLOAD_URL=.*/releases/download/##p' device/tweaks.sh | head -n 1)
+          gh release view "$tag" --json assets -q '.assets[].name' > have.txt
+          for d in built/*/; do
+            [ "$(cat "$d/status")" = reproduced ] || continue
+            while read -r key f sum; do
+              if grep -qxF "$f" have.txt; then continue; fi
+              echo "$sum  $d$f" | sha256sum -c - && gh release upload "$tag" "$d$f" && echo "published $f"
+            done < "$d/payloads-lines.txt"
+          done

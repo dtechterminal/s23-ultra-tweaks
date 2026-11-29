@@ -6,7 +6,7 @@
   inputs.py collect <firmware id> <fetched dir> <out dir> <asset names file>
                                       checks each fetched file against its pin and copies it to <out dir>/<sha256>
                                       (only the ones the release hasn't got); prints the manifest lines
-  inputs.py where <name>              sha256 of an input (for tools/payload.sh)"""
+  inputs.py where <name>              sha256 of an input, then its APK signer if it has one (tools/payload.sh)"""
 import hashlib, json, os, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,8 +29,10 @@ def load():
             if len(f) != 4:
                 sys.exit(f'inputs.txt:{n}: <name> <firmware id> <image>:<path> <sha256>')
             name, fw, where, sha = f
-            if fw not in fws:
+            if fw not in fws and fw != 'upload':
                 sys.exit(f'inputs.txt:{n}: unknown firmware {fw}')
+            if fw == 'upload' and sha == '-':
+                sys.exit(f'inputs.txt:{n}: an uploaded input needs its sha256')
             if sha != '-' and (len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha)):
                 sys.exit(f'inputs.txt:{n}: bad sha256')
             items.append({'name': name, 'fw': fw, 'where': where, 'sha': sha, 'line': n})
@@ -56,7 +58,7 @@ def assets(path):
 
 
 def todo(items, have):
-    return [i for i in items if i['sha'] == '-' or i['sha'] not in have]
+    return [i for i in items if i['fw'] != 'upload' and (i['sha'] == '-' or i['sha'] not in have)]
 
 
 def main(a):
@@ -87,7 +89,8 @@ def main(a):
     elif a[:1] == ['where']:
         for i in items:
             if i['name'] == a[1]:
-                print(i['sha'])
+                signer = [x[7:] for x in i['where'].split(',') if x.startswith('signer=')]
+                print(i['sha'], *signer)
                 return
         sys.exit(f'no input {a[1]} in inputs.txt')
     else:

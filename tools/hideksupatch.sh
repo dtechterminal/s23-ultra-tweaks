@@ -119,10 +119,12 @@ sys.stderr.write("hideksupatch H.g: injected (this=%s activityInfo=%s uid=%s fla
 PY
 
 apktool b -q -o "$W/services.jar" "$W/d" || die "apktool couldn't rebuild the jar"
+# apktool stamps every entry with the build time; fixed times make the same stock jar give the same patched one
+python3 -I "$ROOT/tools/zipnorm.py" "$W/services.jar"
 
-stock=$(md5 "$IN"); patched=$(md5 "$W/services.jar"); mkdir -p "$OUT"
+stock=$(md5 "$IN"); mkdir -p "$OUT"
 T=$OUT/hideksu-${stock:0:8}.tar.gz
-(cd "$W" && COPYFILE_DISABLE=1 tar -czf "$T" services.jar)
+mkdir "$W/p" && mv "$W/services.jar" "$W/p/" && python3 -I "$ROOT/tools/pack.py" tgz "$W/p" "$T"; patched=$(md5 "$W/p/services.jar")
 echo "Built $T"
 echo "HIDEKSU_JARS line: $stock $patched <firmware it came from>"
 echo "PAYLOADS line:     hideksu:$stock ${T##*/} $(sha "$T")"
