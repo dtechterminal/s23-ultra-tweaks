@@ -35,6 +35,9 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 IN=$W/in; OUT=$W/out; mkdir -p "$IN" "$OUT" "$CACHE"
 PAYLOAD=""; KEY=""; SPLIT=""; INPUTS=""
 build() { die "$RECIPE defines no build()"; }
+put() {   # recipe helper: put <input name> <path in the payload>, an unchanged copy of the input (mode 644)
+  mkdir -p "$(dirname "$OUT/$2")"; cp "$IN/$1" "$OUT/$2"; chmod 644 "$OUT/$2"
+}
 . "$RECIPE"
 [ -n "$PAYLOAD" ] || die "$RECIPE sets no PAYLOAD"
 
