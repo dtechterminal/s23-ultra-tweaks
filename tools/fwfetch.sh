@@ -20,7 +20,7 @@ if ! ls "$W"/dl/*.zip >/dev/null 2>&1; then
   mkdir -p "$W/dl"; samloader download -m "$MODEL" -r "$REGION" -v "$VERSION" -d "$W/dl"
 fi
 Z=$(ls "$W"/dl/*.zip | head -n 1)
-case $(basename "$Z") in *"${VERSION%%/*}"*) ;; *) die "$Z isn't firmware ${VERSION%%/*}" ;; esac
+unzip -Z1 "$Z" | grep -q "^AP_${VERSION%%/*}_" || die "$Z has no AP_${VERSION%%/*}_* tar: not that firmware"
 
 # 2. the images the requested files are in
 imgs=""; for a; do i=${a%%:*}; case " $imgs " in *" $i "*) ;; *) imgs="$imgs $i" ;; esac; done
