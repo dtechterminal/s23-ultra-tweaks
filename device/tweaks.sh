@@ -3346,7 +3346,8 @@ boot)
 appupdates)
   # One line per app AirDrop runs on: "<id> <installed versionName> <state> [<store versionName>]".
   # Quick Share: the Galaxy Store's update check (sends only model, sales code, carrier and Android
-  # version). Play services: Google has no public check, so its state is always "unknown".
+  # version). Play services: Google has no public check, so its state is "auto" when the Play Store
+  # updates apps by itself (Play services then updates without the user) and "unknown" otherwise.
   ver() { dumpsys package $1 2>/dev/null | grep -m1 -oE "version$2=[^ ]+" | cut -d= -f2; }
   qv=$(ver $QS_PKG Name); qc=$(ver $QS_PKG Code)
   if [ -n "$qc" ]; then
@@ -3360,7 +3361,11 @@ appupdates)
     else echo "qs $qv unknown"; fi
     rm -f $x
   fi
-  gv=$(ver com.google.android.gms Name); [ -n "$gv" ] && echo "gms $gv unknown"
+  gv=$(ver com.google.android.gms Name)
+  if [ -n "$gv" ]; then
+    grep -q '<boolean name="auto_update_enabled" value="true"' /data/data/com.android.vending/shared_prefs/finsky.xml 2>/dev/null &&
+      echo "gms $gv auto" || echo "gms $gv unknown"
+  fi
   ;;
 storepage)
   # Open the app's page in its store: Quick Share in the Galaxy Store, Play services in the Play Store
