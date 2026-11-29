@@ -14,6 +14,8 @@
 #   airdrop-test [S]  record S seconds (default 90) of AirDrop logs while the user tries a share, say which
 #                     stage it reached, and save the log (personal data masked) to Download
 #   unflag            remove the Play services flag overrides that the airdrop tweak adds
+#   diaglog on|off    keep the recorder's rolling log for bug reports (off by default; turns itself off
+#                     after 24 h)
 #   autostart on|off  re-apply the saved tweaks at every boot. DFRoot roots the phone by itself at
 #                     boot, then KernelSU runs the module's service.sh (module) or a script in
 #                     /data/adb/service.d (install.sh). Both call "boot".
@@ -197,17 +199,28 @@ running() { ps -A -o ARGS | grep -q "[t]weaks.sh $1"; }
 # lines in $REC, so a report made after something went wrong already holds what happened: no timed test
 # needed. Root-only files; the report takes filtered, masked lines from them. A busy phone logs ~450 KB a
 # minute at Info; the five UI tags silenced in REC_QUIET are a quarter of that, so 32 MB keeps 1.5 h or so.
+# It's opt-in ($REC_ON, "diaglog on"): logging all the time costs battery, and up to ~4 MB of writes every
+# 20 s while a boot or a framework restart floods the log. The flag expires after REC_HOURS, so a
+# forgotten switch doesn't keep it running; a Wi-Fi firmware crash turns it on for the next boot.
 REC=$V/rec
+REC_ON=$V/diaglog
+REC_HOURS=24
 REC_CONF="4096 7"
 REC_QUIET="View:S SurfaceFlinger:S NotifHistoryProto:S FASModelGlobal:S power_partial_wake_state:S"
+rec_stop() {   # only the recorder's own sessions (the guard runs a dmesg -W of its own)
+  for s in $(pgrep -f "tweaks.sh recorder\$"); do
+    [ "$(cut -d' ' -f6 /proc/$s/stat 2>/dev/null)" = $s ] && [ "$(tr '\0' ' ' < /proc/$s/cmdline)" = "sh $D/tweaks.sh recorder " ] && kill $(pgrep -s $s)
+  done
+}
+rec_wanted() {
+  [ -f $REC_ON ] || return 1
+  [ -n "$(find $REC_ON -mmin +$((REC_HOURS * 60)) 2>/dev/null)" ] && { rm -f $REC_ON; return 1; }
+  return 0
+}
 rec_start() {
+  rec_wanted || { running recorder && rec_stop; return 0; }
   # a recorder from an older version keeps its old size until stopped; restart it with the current one
-  # (only its own session: the guard runs a dmesg -W of its own)
-  if running recorder && [ "$(cat $REC/conf 2>/dev/null)" != "$REC_CONF" ]; then
-    for s in $(pgrep -f "tweaks.sh recorder\$"); do
-      [ "$(cut -d' ' -f6 /proc/$s/stat 2>/dev/null)" = $s ] && [ "$(tr '\0' ' ' < /proc/$s/cmdline)" = "sh $D/tweaks.sh recorder " ] && kill $(pgrep -s $s)
-    done; sleep 1
-  fi
+  if running recorder && [ "$(cat $REC/conf 2>/dev/null)" != "$REC_CONF" ]; then rec_stop; sleep 1; fi
   running recorder && return 0
   # exec, so no shell is left waiting on it with the caller's output open (a report read through a pipe
   # would never end)
@@ -2943,8 +2956,8 @@ probe)
   sim=$(getprop gsm.sim.operator.numeric | cut -d, -f1)   # MCC+MNC of the first SIM; 404/405/406 = India
   printf '{"version":"%s","module":%s,"phone":{"model":"%s","firmware":"%s","csc":"%s","android":"%s","kernel":"%s","gms":%s,"sim":"%s"},' \
     "$ver" "$( [ $MODULE = 1 ] && echo true || echo false)" "$model" "$build" "$csc" "$android" "$kern" "${gms:-0}" "$sim"
-  printf '"picked":"%s","autostart":%s,"applying":%s,"tweaks":[' "$(migrate_choices "$(cat $V/choices 2>/dev/null)")" \
-    "$( [ -f $V/autostart ] && echo true || echo false)" "$( lock_alive && echo true || echo false)"
+  printf '"picked":"%s","autostart":%s,"diaglog":%s,"applying":%s,"tweaks":[' "$(migrate_choices "$(cat $V/choices 2>/dev/null)")" \
+    "$( [ -f $V/autostart ] && echo true || echo false)" "$(rec_wanted && echo true || echo false)" "$( lock_alive && echo true || echo false)"
   sep=""; for x in $TWEAK_IDS; do printf '%s%s' "$sep" "$(j $x)"; sep=","; done
   printf ']}\n'
   ;;
@@ -2959,6 +2972,8 @@ recorder)
   # the newest line instead of copying the whole buffer in again.
   mkdir -p $REC; chmod 700 $REC; t=""; echo "$REC_CONF" > $REC/conf; set -- $REC_CONF
   ( while true; do logcat -b main,system,events,crash -v threadtime $t -f $REC/log -r $1 -n $2 '*:I' $REC_QUIET 2>/dev/null; t="-T 1"; sleep 10; done ) &
+  # stop by itself once "diaglog off" or the REC_HOURS expiry clears the flag (a 10 min sleep costs nothing)
+  ( while rec_wanted; do sleep 600; done; rec_stop ) &
   # dmesg -W waits for new kernel lines (no polling); only Wi-Fi/AirDrop ones are kept, trimmed to ~1 MB
   while true; do
     dmesg -W 2>/dev/null | grep --line-buffered -iE 'wonder|awdl|llw|wlan|cnss|firmware|mosey' |
@@ -3006,6 +3021,7 @@ guard)
   until dmesg -W | grep -q -m1 "Received firmware hang event"; do sleep 5; done   # retry only if dmesg ends
   log "Wi-Fi firmware crashed: saving the kernel log and rebooting"
   echo "the Wi-Fi firmware crashed before the last reboot (log saved in $V)" > $V/boot.skip
+  touch $REC_ON   # record the next boot, in case it happens again
   ps -A -o PID,ARGS | grep "[t]weaks.sh loop" | while read pid rest; do kill $pid; done
   pkill mosey_server; sleep 3; dmesg > $V/fwcrash_$(cut -d. -f1 /proc/uptime).txt; sync
   reboot
@@ -3242,7 +3258,8 @@ report)
       END { for (i = (b > 3 ? b - 2 : 1); i <= b; i++) printf "%s\n", t[i] }' | cut -c1-300
     sec "recorded log (the module's recorder keeps the last hour or more; names in quotes masked)"
     if [ -z "$(rec_files)" ]; then
-      echo "nothing recorded yet: the recorder starts at boot and at every apply (started now; the next report will have it)"
+      if rec_wanted; then echo "nothing recorded yet: the recorder starts at boot and at every apply (started now; the next report will have it)"
+      else echo "the diagnostic log is off: turn on \"Keep a diagnostic log\" in the module page (or run tweaks.sh diaglog on), make the problem happen again, then make the report"; fi
     else
       mkdir -p $R; cat $(rec_files) > $R/rec.log; touch $REC/kernel
       echo "covers $(awk 'NF > 5 { print $1, substr($2, 1, 8); exit }' $R/rec.log) to $(tail -n 1 $R/rec.log | cut -c1-14), recorder $(running recorder && echo running || echo "not running (started now)")"
@@ -3286,6 +3303,13 @@ unflag)
   am force-stop com.google.android.gms; cat $W/p.db > $DB && rm -f $DB-wal $DB-shm; rm -rf $W
   wr_live && cp $WR_SNAP $R/wr.pb && pb_drop_flag $R/wr.pb $WR_FLAG && cat $R/wr.pb > $WR_SNAP; rm -f $R/wr.pb
   echo "Play services flag overrides removed"
+  ;;
+diaglog)
+  case "$2" in
+  on) mkdir -p $V; touch $REC_ON; rec_start; echo "diaglog on: recording the Android log for bug reports (off again after ${REC_HOURS} h)" ;;
+  off) rm -f $REC_ON; rec_stop; rm -f $REC/log $REC/log.[0-9] $REC/kernel; echo "diaglog off: recorder stopped, recorded log deleted" ;;
+  *) rec_wanted && echo "diaglog on" || echo "diaglog off" ;;
+  esac
   ;;
 autostart)
   S=/data/adb/service.d/s23tweaks.sh
@@ -3337,7 +3361,9 @@ boot)
   fi
   [ -f /dev/s23tweaks_applied ] && { blog "skipped: already applied in this boot"; exit 0; }
   touch $V/boot.pending; sync; blog "applying: $t"
-  S23T_BOOT=1 sh $D/tweaks.sh apply "$t"; rc=$?
+  # lowest CPU and I/O priority: the boot apply competes with apps still starting, and at full priority
+  # it kept all 8 cores busy for ~2 min (load ~34, battery 38 °C, 1.7 A). It's the same work, just yielding.
+  S23T_BOOT=1 ionice -c 3 nice -n 19 sh $D/tweaks.sh apply "$t"; rc=$?
   rm -f $V/boot.pending
   [ $rc = 3 ] && { blog "skipped: an apply was already running"; exit 0; }
   if grep -q DONE $L; then blog "done"; note "Applied: $t"
@@ -3382,5 +3408,5 @@ wifi7page)
   am start -n com.android.settings/.SubSettings \
     --es :settings:show_fragment com.samsung.android.settings.wifi.develop.WifiLabs7ModeSettingsFragment
   ;;
-*) echo "usage: tweaks.sh start|apply \"<tweaks>\" | probe | status | unflag | dual5g-restore | autostart on|off | appupdates | storepage qs|gms | wifi7page"; exit 2 ;;
+*) echo "usage: tweaks.sh start|apply \"<tweaks>\" | probe | status | unflag | dual5g-restore | diaglog on|off | autostart on|off | appupdates | storepage qs|gms | wifi7page"; exit 2 ;;
 esac

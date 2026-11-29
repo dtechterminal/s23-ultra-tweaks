@@ -289,6 +289,15 @@ details .inner { padding: 0 16px 14px; }
           <input type="checkbox" role="switch" class="switch" id="autostart" aria-labelledby="as-label" aria-describedby="as-desc">
         </label>
       </div>
+      <div class="row">
+        <div class="tx">
+          <div class="name" id="dl-label">Keep a diagnostic log</div>
+          <div class="desc muted small" id="dl-desc">For bug reports: records the Android log so a report can show what went wrong. Costs some battery; turns itself off after 24 hours.</div>
+        </div>
+        <label class="switch-hit">
+          <input type="checkbox" role="switch" class="switch" id="diaglog" aria-labelledby="dl-label" aria-describedby="dl-desc">
+        </label>
+      </div>
     </section>
 
     <div class="apply-bar">
@@ -790,6 +799,8 @@ function updateApply() {
   b.textContent = n ? "Apply " + n + (n === 1 ? " tweak" : " tweaks") : "Pick at least one tweak";
 }
 
+function renderDiaglog() { $("diaglog").checked = !!S.probe.diaglog; }
+
 function renderAutostart() {
   const p = S.probe, sw = $("autostart");
   sw.checked = !!p.autostart;
@@ -1004,13 +1015,25 @@ async function onAutostart(e) {
   toast(out || (on ? "autostart on" : "autostart off"));
 }
 
+async function onDiaglog(e) {
+  const sw = e.target, want = sw.checked;
+  sw.disabled = true;
+  const r = await exec(TW + " diaglog " + (want ? "on" : "off"), 15000);
+  sw.disabled = false;
+  if (r.errno !== 0) { sw.checked = !want; showError("Couldn't change “Keep a diagnostic log”", r); return; }
+  const out = r.stdout.trim().split("\n").pop() || "";
+  const on = /^diaglog on/.test(out) ? true : /^diaglog off/.test(out) ? false : want;
+  sw.checked = on; S.probe.diaglog = on;
+  toast(out || (on ? "diaglog on" : "diaglog off"));
+}
+
 async function refresh(btn, resume = true) {
   if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
   try {
     const p = await probe();
     S.probe = p; renderHeader(p);
     if (resume && p.applying) { showProgress({ resumed: true }); return; }
-    renderTweaks(); renderAutostart(); renderStatus();
+    renderTweaks(); renderAutostart(); renderDiaglog(); renderStatus();
   } catch (e) { showError(e.title, e.r); }
   finally { if (btn) { btn.disabled = false; btn.textContent = "Refresh status"; } }
 }
@@ -1133,7 +1156,7 @@ async function init() {
   try { p = await probe(); } catch (e) { showFatal(e); return; }
   S.probe = p; renderHeader(p);
   S.sel = initialSelection(p);
-  renderTweaks(); renderAutostart(); renderStatus();
+  renderTweaks(); renderAutostart(); renderDiaglog(); renderStatus();
   if (p.applying) { showProgress({ resumed: true, note: "An apply is running." }); return; }
   showMain();
   try { maybeBanner(await readLog(10000)); } catch (e) { /* the banner is optional */ }
@@ -1142,6 +1165,7 @@ async function init() {
 function wire() {
   $("apply").addEventListener("click", onApply);
   $("autostart").addEventListener("change", onAutostart);
+  $("diaglog").addEventListener("change", onDiaglog);
   $("refresh").addEventListener("click", e => refresh(e.target));
   $("wifi7page").addEventListener("click", onWifi7Page);
   $("qsupdate").addEventListener("click", e => onStorePage(e, "qs", "Quick Share in Galaxy Store"));
@@ -1174,7 +1198,7 @@ function installMock() {
   let st = null;
   try { st = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) { st = null; }
   if (!st) {
-    st = { bootAt: now() - 812000, picked: "airdrop battery", autostart: false, active: {}, run: null, oldLog: null, unflagged: false };
+    st = { bootAt: now() - 812000, picked: "airdrop battery", autostart: false, diaglog: false, active: {}, run: null, oldLog: null, unflagged: false };
     if (mode === "applying") st.run = { at: now() - 4000, ids: ["airdrop", "battery"], fail: false };
     if (mode === "done") st.oldLog = { at: now() - 180000, ids: ["airdrop", "battery", "hotspot6g"] };
     if (mode === "done") ["airdrop", "battery", "hotspot6g"].forEach(i => st.active[i] = true);
@@ -1253,7 +1277,7 @@ function installMock() {
     const tw = (id, why) => ({ id, available: !why, why: why || "", active: !!st.active[id] });
     return JSON.stringify({ version: "v1.8.5", module: true,
       phone: { model: "SM-S918W", firmware: "S918WVLU8GZIF", csc: "XAC", android: "17", kernel: "5.15.197-android13-8-34343818-abS918WVLU8GZIF", gms: 264531035, sim: new URLSearchParams(location.search).get("sim") || "40445" },
-      picked: st.picked, autostart: st.autostart, applying: !!st.run,
+      picked: st.picked, autostart: st.autostart, diaglog: !!st.diaglog, applying: !!st.run,
       tweaks: [tw("airdrop"), tw("battery"), tw("features"), tw("wearretry"), tw("callrec"), tw("india"), tw("hotspot6g"), tw("wifi7", w7 ? "" : "needs firmware S918WVLU8GZIF (this phone runs S918WVLU7GZE1)"), tw("display"), tw("logvideo"), tw("vulkan"), tw("camerahdr"), tw("hdr2023"), tw("audioeraser"), tw("colortone"), tw("galaxyai"), tw("highlights"), tw("camextras"), tw("autoframe"), tw("settingssearch"), tw("bargein"), tw("tenbit"), tw("hideksu"), tw("weather"), tw("chargewatts"), tw("wideflash"), tw("prowbtint"), tw("zoomrocker"), tw("videosoftening"), tw("afcontrol"), tw("aelimit"), tw("slowmoaf"), tw("extstorage"), tw("anamorphic"), tw("profps"), tw("uhd60lenses"), tw("callscreen", "needs the Language Core 4.0.01.24 APK (3.1 GB) in /data/adb/s23tweaks/dl/languagecore-4.0.01.24.apk; see the README"), tw("dual5g"), tw("nronly"), tw("natroam"), tw("rambler")] });
   }
   function handle(cmd) {
@@ -1269,6 +1293,10 @@ function installMock() {
     if ((m = cmd.match(/tweaks\.sh autostart (on|off)$/))) {
       st.autostart = m[1] === "on"; save();
       return [0, st.autostart ? "autostart on: the saved tweaks (" + st.picked + ") re-apply at every boot\n" : "autostart off\n", "", 400];
+    }
+    if ((m = cmd.match(/tweaks\.sh diaglog (on|off)$/))) {
+      st.diaglog = m[1] === "on"; save();
+      return [0, st.diaglog ? "diaglog on: recording the Android log for bug reports (off again after 24 h)\n" : "diaglog off: recorder stopped, recorded log deleted\n", "", 300];
     }
     if (/tweaks\.sh autostart$/.test(cmd)) return [0, "autostart " + (st.autostart ? "on" : "off") + "\n", "", 200];
     if (/tweaks\.sh unflag$/.test(cmd)) return [0, "Play services flag overrides removed\n", "", 1500];
