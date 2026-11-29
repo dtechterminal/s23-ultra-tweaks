@@ -15,7 +15,6 @@ firmware S918W-BWKA SM-S918W XAC S918WVLS2BWKA/S918WOYV2BWKA/S918WVLS2BWKA/S918W
 #
 # survey <firmware id>: CI lists the SHA-256 of every file in that firmware's partitions (artifact
 # survey-<id>), to find where a payload's files come from. Remove the line once they're mapped.
-survey S928B-EZIF
 #
 # <name> <firmware id> <image>:<path> <sha256, or - until CI has fetched it>
 S918W/services.jar        S918W  system:system/framework/services.jar                            1fbf490bb3cc539a2e12a1742f49d126b98b94e9978f1bfd54316c48fd35db6e
@@ -59,6 +58,13 @@ S928B/logCubefiles/preloadfilters/SamsungLog_to_Romance_Strong1_HLG.bcube S928B 
 S928B/logCubefiles/preloadfilters/SamsungLog_to_Romance_Strong1_Rec709.bcube S928B      system:system/cameradata/logCubefiles/preloadfilters/SamsungLog_to_Romance_Strong1_Rec709.bcube ee02013bfae570bd002816ddbaa74d0cb93aab08c353301bcf2eabf5a9e82953
 S928B/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_HLG.bcube S928B      system:system/cameradata/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_HLG.bcube e885298c83fa2dc0708161dea09c93e0b79ab8b9cb1570ea526ec61c07a7ea69
 S928B/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_Rec709.bcube S928B      system:system/cameradata/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_Rec709.bcube 582ab4af12d2ae83b47123addc051d3e6ecb6a7fc0a2c1107d3cad6969ec53e4
+# colortone, galaxyai, settingssearch (S24 builds; the published payloads' APKs are in none of the surveyed firmware)
+S928B/EnvironmentAdaptiveDisplay.apk                      S928B      system:system/priv-app/EnvironmentAdaptiveDisplay/EnvironmentAdaptiveDisplay.apk ecd1830352eb01f9405f70df7a6381bff0cc85ef4376e058ed3c6e1728da611e
+S928B/privapp-permissions-com.samsung.android.sead.xml    S928B      system:system/etc/permissions/privapp-permissions-com.samsung.android.sead.xml 79c6d1c71a7b1efafd9f876e83d157e8520fe19c1248505cf4fd74fe4b6e7e20
+S928B/CallAssistant.apk                                   S928B      system:system/priv-app/CallAssistant/CallAssistant.apk 51442775d9d85eca3fbe73a4edcb505824ee3abfbf9f28c2c1948f4348e3881c
+S928B/SamsungSmartSuggestions.apk                         S928B      system:system/priv-app/SamsungSmartSuggestions/SamsungSmartSuggestions.apk f8e5b3a0822a241664a27f4e8122f5a534cf2161d39eb8f39761151abd388a42
+S928B/SketchBook.apk                                      S928B      system:system/app/SketchBook/SketchBook.apk f5bc197202eb64153cd6441c590eba8d2b9dfa5b2b54112ec42adcbbc41e3a76
+S928B/SecSettingsIntelligence.apk                         S928B      system:system/priv-app/SecSettingsIntelligence/SecSettingsIntelligence.apk dcad127a8f74a07159aa8bd5d51b3a6e52d13b1827738f8ab41757b83b613f2f
 #
 # <name> upload <where it's from>[,signer=<APK certificate SHA-256>] <sha256>: a file in no firmware listed here
 # (a Galaxy Store update), uploaded once by a maintainer. tools/payload.sh checks an APK's signer (apksigner).
