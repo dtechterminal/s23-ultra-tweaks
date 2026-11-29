@@ -2,7 +2,7 @@
 # Builds the module's native binaries from in-tree source with the Android NDK, as CI does (Linux or macOS).
 #   NDK=<ndk dir> tools/ci-native.sh [<base commit>]   build them all and compare with the committed copies
 #   tools/ci-native.sh --list                           print the files it builds
-# NDK 28.2.13676358 reproduces the committed device/files copies byte for byte. A committed copy that differs
+# With NDK 28.2.13676358 a build is byte-identical on Linux and macOS (the build scripts drop .comment). A committed copy that differs
 # from its source build is an error when it changed since <base commit> (a binary that doesn't match its
 # source), and a warning otherwise (the copy is stale; release zips are built from the CI build anyway).
 set -euo pipefail
