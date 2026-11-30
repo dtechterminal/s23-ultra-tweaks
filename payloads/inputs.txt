@@ -55,6 +55,10 @@ S928B/logCubefiles/preloadfilters/SamsungLog_to_Romance_Strong1_HLG.bcube S928B 
 S928B/logCubefiles/preloadfilters/SamsungLog_to_Romance_Strong1_Rec709.bcube S928B      system:system/cameradata/logCubefiles/preloadfilters/SamsungLog_to_Romance_Strong1_Rec709.bcube ee02013bfae570bd002816ddbaa74d0cb93aab08c353301bcf2eabf5a9e82953
 S928B/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_HLG.bcube S928B      system:system/cameradata/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_HLG.bcube e885298c83fa2dc0708161dea09c93e0b79ab8b9cb1570ea526ec61c07a7ea69
 S928B/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_Rec709.bcube S928B      system:system/cameradata/logCubefiles/preloadfilters/SamsungLog_to_Thriller_Strong1_Rec709.bcube 582ab4af12d2ae83b47123addc051d3e6ecb6a7fc0a2c1107d3cad6969ec53e4
+# fancam
+S928B/libmediacontextanalyzer.so                          S928B      system:system/lib64/libmediacontextanalyzer.so                                  bedfc253a4c577d6917f2a79412c1c98d7c43cf5b2101406de9e970e526fabd7
+S928B/libauto-reframing-arm64-v8a.so                      S928B      system:system/lib64/libauto-reframing-arm64-v8a.so                              e8921a043f2050d69d11f906820a400054c835bebd0f743bff7a33405c42f835
+S928B/libvideo-highlight-arm64-v8a.so                     S928B      system:system/lib64/libvideo-highlight-arm64-v8a.so                             1b5be48abfb9d37c5b3f75d85bcb618a12818c832e8d24d4a487a7623be7351c
 # colortone, galaxyai, settingssearch (S24 builds; the published payloads' APKs are in none of the surveyed firmware)
 S928B/EnvironmentAdaptiveDisplay.apk                      S928B      system:system/priv-app/EnvironmentAdaptiveDisplay/EnvironmentAdaptiveDisplay.apk ecd1830352eb01f9405f70df7a6381bff0cc85ef4376e058ed3c6e1728da611e
 S928B/privapp-permissions-com.samsung.android.sead.xml    S928B      system:system/etc/permissions/privapp-permissions-com.samsung.android.sead.xml 79c6d1c71a7b1efafd9f876e83d157e8520fe19c1248505cf4fd74fe4b6e7e20

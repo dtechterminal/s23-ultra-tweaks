@@ -168,6 +168,7 @@ rambler|D|-|0|Gboard Rambler: the Pixel 10/11's Gemini voice typing that drops f
 chargewatts|C|cw|1|Charging watts: the lock screen and Always On Display charging lines show the power going into the battery and what holds it back, e.g. 'Super fast charging 2.0: 63% • 10.8 W (phone warm)' (patched SystemUI, checked by MD5; AOD needs the built-in Always On Display 8.9.65.90; 9 MB download; experimental; pick it by number)
 wifi7icon|A|cw|1|Wi-Fi 7 status icon: a Wi-Fi 7 (802.11be) connection shows Samsung's own Wi-Fi 7 icon in the status bar instead of the Wi-Fi 6 one (the drawables and icon are already in SystemUI; this just lets WifiRepositoryImpl reach them). Same patched SystemUI as Charging watts, checked by MD5; experimental; pick it by number)
 nowbriefnews|D|nb|0|Now Brief news: Now Brief's News card (top stories for the SIM's country). Now Brief shows it only when Samsung News is installed, and the S23 has none, so this installs Samsung's own Samsung News from the Galaxy Store (36 MB; kept only if signed by Samsung). Stays after a reboot; unpicking uninstalls it. Audio Brief needs no tweak: Now Brief settings > Show Audio Brief button
+fancam|D|-|1|My FanCam: Gallery's ✦ AI button follows one person in a video and exports a cropped clip around them; needs Audio Eraser, uses the phone's own person detector, tracking is rougher than Samsung's (5 MB download; experimental)
 # <<< TWEAKS
 EOF
 avail=(); why=()
@@ -302,7 +303,10 @@ choose() {
   done
   [ -n "$sel" ] || { bad="none of that is available on this phone"; return 1; }
   case " $sel " in *" india "*) s2=""; for x in $sel; do if [ "$x" != callrec ]; then s2="$s2 $x"; fi; done; sel=$s2 ;; esac   # india carries call recording
-  case " $sel " in *" wifi7 "*) case " $sel " in *" airdrop "*) ;; *) info "wifi7 runs on the AirDrop Wi-Fi driver, so airdrop is added too."; sel="airdrop $sel" ;; esac ;; esac
+  case " $sel " in
+    *" wifi7 "*) case " $sel " in *" airdrop "*) ;; *) info "wifi7 runs on the AirDrop Wi-Fi driver, so airdrop is added too."; sel="airdrop $sel" ;; esac ;;
+    *" fancam "*) case " $sel " in *" audioeraser "*) ;; *) info "My FanCam rides on Audio Eraser's video engine, so audioeraser is added too."; sel="audioeraser $sel" ;; esac ;;
+  esac
   sel=$(echo $sel)
 }
 picked=""
@@ -475,6 +479,7 @@ case " $picked " in *" wifi7 "*) info "Wi-Fi 7: multi-link works with Wi-Fi 7 ro
 case " $picked " in *" hdr2023 "*) info "2023 ArcSoft HDR: bracketed HDR is tested, hybrid HDR (ordinary daylight) isn't. Turn it off if photos look wrong." ;; esac
 case " $picked " in *" camerahdr "*) info "Camera HDR: untested. Shoot a bright backlit scene and compare; turn it off if photos look worse." ;; esac
 case " $picked " in *" audioeraser "*) info "Audio Eraser: Gallery > a video > Edit > speaker icon > Audio eraser." ;; esac
+case " $picked " in *" fancam "*) info "My FanCam: Gallery > a video > ✦ AI button > My FanCam. It uses the phone's own person detector, so tracking is rougher than on an S24." ;; esac
 case " $picked " in *" colortone "*) info "Adaptive color tone: Settings > Display > Adaptive color tone." ;; esac
 case " $picked " in *" galaxyai "*) info "Now Brief: turn on Settings > Galaxy AI > Personal data intelligence. Creative Studio is in the app drawer." ;; esac
 case " $picked " in *" camextras "*) info "Camera extras: Camera > More > Director's view; Video > Super steady > Horizontal lock." ;; esac

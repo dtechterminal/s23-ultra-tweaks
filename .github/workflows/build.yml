@@ -65,6 +65,7 @@ jobs:
             device/files/omcdec
             device/files/efstool
             device/files/libC2paDps-shim.so
+            device/files/libsnap_tfl.so
             device/files/aicore-stub.apk
             device/files/aodbright.apk
           if-no-files-found: error
