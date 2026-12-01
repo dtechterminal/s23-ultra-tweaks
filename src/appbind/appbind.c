@@ -11,15 +11,18 @@
  * The client isn't preloaded by zygote; each process loads it when it first needs it, so binding the stand-in over
  * the path in that process's mount namespace right after it starts is enough.
  *
- * How (like hidemnt): watch process events (kernel proc connector); when a process whose name is <package> appears,
- * fork a child that enters its mount namespace (never init's or our own), makes the mount that holds <target> a
+ * How (like hidemnt): watch process events (kernel proc connector); when a process whose name is <package> and whose
+ * app id (real uid % 100000, so every Android user) is <app id> appears, fork a child that enters its mount namespace (never init's or our own), makes the mount that holds <target> a
  * slave there (so the bind can't propagate back to init's namespace and every other app), binds <source> over
  * <target> and makes the bind read-only. Then the daemon checks, in init's namespace, that <target> is still the
  * original file. If it isn't (the bind leaked), it detaches it there and exits rather than change the whole phone.
  * Already-running processes are swept at startup and whenever events were dropped.
  *
- *   appbind daemon <package> <source> <target>
- *   appbind once <pid> <source> <target>        the bind for one process, now
+ * The name alone isn't enough: any app can call one of its processes <package> (android:process), so the uid that
+ * Android gave <package> (pm list packages -U, passed in by tweaks.sh) must match too.
+ *
+ *   appbind daemon <package> <app id> <source> <target>
+ *   appbind once <package> <app id> <pid> <source> <target>     the bind for one process, now (same checks)
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -42,6 +45,7 @@
 #include <linux/cn_proc.h>
 
 static const char *g_pkg, *g_src, *g_dst;
+static long g_appid = -1;			/* <package>'s app id: its uid without the Android user (uid % 100000) */
 static struct stat g_src_st, g_dst_st;	/* the source file, and the target as init's namespace shows it */
 
 static int proc_name(int pid, char *out, size_t n)
@@ -57,6 +61,24 @@ static int proc_name(int pid, char *out, size_t n)
 		return -1;
 	out[r] = '\0';		/* NUL-separated; the first token is the process name */
 	return 0;
+}
+
+/* the process's real uid (first field of "Uid:" in /proc/<pid>/status), or -1 */
+static long proc_uid(int pid)
+{
+	char p[64], line[256];
+	snprintf(p, sizeof(p), "/proc/%d/status", pid);
+	FILE *f = fopen(p, "re");
+	if (!f)
+		return -1;
+	long uid = -1;
+	while (fgets(line, sizeof(line), f))
+		if (strncmp(line, "Uid:", 4) == 0) {
+			uid = strtol(line + 4, NULL, 10);
+			break;
+		}
+	fclose(f);
+	return uid;
 }
 
 static int same_file(const struct stat *a, const struct stat *b)
@@ -135,10 +157,27 @@ static void bind_fork(int pid)
 	guard();
 }
 
+/* <package> by name AND by uid: another app can give its process the same name, not the same uid */
 static int is_target(int pid)
 {
 	char name[256];
-	return proc_name(pid, name, sizeof(name)) == 0 && strcmp(name, g_pkg) == 0;
+	if (proc_name(pid, name, sizeof(name)) != 0 || strcmp(name, g_pkg) != 0)
+		return 0;
+	long uid = proc_uid(pid);
+	return uid >= 10000 && uid % 100000 == g_appid;
+}
+
+/* <app id> as given: an app's (10000..99999), or <uid> of any Android user reduced to it */
+static int set_appid(const char *a)
+{
+	char *end;
+	long v = strtol(a, &end, 10);
+	if (*a == '\0' || *end != '\0' || v < 10000) {
+		fprintf(stderr, "appbind: bad app id %s\n", a);
+		return -1;
+	}
+	g_appid = v % 100000;
+	return g_appid >= 10000 ? 0 : -1;
 }
 
 static void sweep(void)
@@ -255,17 +294,21 @@ static int setup(const char *src, const char *dst)
 int main(int argc, char **argv)
 {
 	signal(SIGCHLD, SIG_DFL);
-	if (argc == 5 && strcmp(argv[1], "daemon") == 0) {
+	if (argc == 6 && strcmp(argv[1], "daemon") == 0) {
 		g_pkg = argv[2];
-		if (setup(argv[3], argv[4]) != 0)
+		if (set_appid(argv[3]) != 0 || setup(argv[4], argv[5]) != 0)
 			return 1;
 		return daemon_loop();
 	}
-	if (argc == 5 && strcmp(argv[1], "once") == 0) {
-		g_pkg = "(pid)";
-		if (setup(argv[3], argv[4]) != 0)
+	if (argc == 7 && strcmp(argv[1], "once") == 0) {
+		g_pkg = argv[2];
+		if (set_appid(argv[3]) != 0 || setup(argv[5], argv[6]) != 0)
 			return 1;
-		int pid = atoi(argv[2]);
+		int pid = atoi(argv[4]);
+		if (pid <= 0 || !is_target(pid)) {
+			fprintf(stderr, "appbind: pid %d isn't %s (name and uid %ld)\n", pid, g_pkg, g_appid);
+			return 1;
+		}
 		if (bound_in(pid) == 1) {
 			printf("appbind: already bound in pid %d\n", pid);
 			return 0;
@@ -276,9 +319,9 @@ int main(int argc, char **argv)
 		int st;
 		waitpid(c, &st, 0);
 		guard();
-		printf("appbind: %s in pid %d: %s\n", argv[4], pid, bound_in(pid) == 1 ? "bound" : "not bound");
+		printf("appbind: %s in pid %d: %s\n", g_dst, pid, bound_in(pid) == 1 ? "bound" : "not bound");
 		return bound_in(pid) == 1 ? 0 : 1;
 	}
-	fprintf(stderr, "usage: %s daemon <package> <source> <target> | once <pid> <source> <target>\n", argv[0]);
+	fprintf(stderr, "usage: %s daemon <package> <app id> <source> <target> | once <package> <app id> <pid> <source> <target>\n", argv[0]);
 	return 2;
 }

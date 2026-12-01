@@ -2163,9 +2163,12 @@ fancam_bridge_start() {   # after the framework restart, so it catches the respa
   [ -x $APPBIND ] || chmod 755 $APPBIND 2>/dev/null
   [ -x $APPBIND ] || { log "fancam: files/appbind missing; no person finder for Video Editor"; return 1; }
   [ -f $SNAP_CLIENT ] || { log "fancam: this phone has no $SNAP_CLIENT"; return 1; }
+  # Video Editor's uid: appbind binds only in a process with that name AND that uid (any app can take the name)
+  ve_uid=$(pm list packages -U $VE_PKG 2>/dev/null | sed -n "s/^package:$VE_PKG uid:\([0-9]*\).*/\1/p" | head -n 1)
+  [ -n "$ve_uid" ] || { log "fancam: no uid for $VE_PKG; no person finder for Video Editor"; return 1; }
   appbind_stop
   am force-stop $VE_PKG   # a running Video Editor may have loaded the real client already
-  setsid $APPBIND daemon $VE_PKG $SNAP_MINE $SNAP_CLIENT </dev/null >>$V/appbind.log 2>&1 &
+  setsid $APPBIND daemon $VE_PKG $ve_uid $SNAP_MINE $SNAP_CLIENT </dev/null >>$V/appbind.log 2>&1 &
   sleep 1
   if appbind_running; then log "fancam: TFLite person finder on for Video Editor (bound in its own namespace only)"
   else log "fancam: the person finder for Video Editor didn't start ($(tail -n 1 $V/appbind.log 2>/dev/null))"; return 1; fi
