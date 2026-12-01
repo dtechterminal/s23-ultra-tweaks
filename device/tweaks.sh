@@ -1425,7 +1425,7 @@ CAMLAB_KEYS="HYPER_LAPSE_NIGHT HYPER_LAPSE_SUPER_STEADY CAMERA_ASSISTANT_DOF_ADA
 CAMLAB_SKIP=$V/camlab-skip.txt
 camlab_lines() {
   for k in $CAMLAB_KEYS; do
-    grep -qxE "(SUPPORT_)?$k" $CAMLAB_SKIP 2>/dev/null && continue
+    tr -d '\r' < $CAMLAB_SKIP 2>/dev/null | grep -qxE "(SUPPORT_)?$k" && continue   # a skip file saved with CRLF still matches
     echo "<local name=\"SUPPORT_$k\" value=\"true\"/>"
   done
 }
