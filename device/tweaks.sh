@@ -141,7 +141,8 @@ SETTINGS=/system/priv-app/SecSettings/SecSettings.apk
 # colortone: firmware, md5 of its SecSettings.apk, md5 with files/SecSettings-ead-<firmware>.patch applied
 # (tools/eadpatch.py makes the patch and prints both for another firmware's APK)
 SETTINGS_EAD="S918WVLU8GZIF 5b8afa24f17e090d57380b8ebbd3dcee f499f2e574a47eca0414f470e1ae20e8
-S918BXXUAGZIF 5b20b1a68f94d01bba5a776e15ffdc30 de6d142d238849198810dfe70fada8dd"
+S918BXXUAGZIF 5b20b1a68f94d01bba5a776e15ffdc30 de6d142d238849198810dfe70fada8dd
+S918U1UEU8GZIF 63b554730654baa0be881306172034bd 59801a6159d3a99d677de04d1c299ee6"
 ead_row() { echo "$SETTINGS_EAD" | awk -v b="${PDA:-$(getprop ro.build.PDA)}" '$1 == b'; }
 ead_builds() { echo "$SETTINGS_EAD" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//; s/ / or /g'; }
 # Patch files hold "<byte offset> <octal value>" lines and are LF in the repo; a CRLF checkout
@@ -152,7 +153,8 @@ ead_builds() { echo "$SETTINGS_EAD" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $
 # goes on top of the colortone patch, as both touch different bytes of the same APK's stored dex.
 # firmware, stock md5, md5 with files/SecSettings-nh-<firmware>.patch, md5 with the colortone patch,
 # md5 with both (tools/nhpatch.py makes them)
-SETTINGS_NH="S918BXXUAGZIF 5b20b1a68f94d01bba5a776e15ffdc30 9d87d879ce01bd65c98cd7dfcf1063ab de6d142d238849198810dfe70fada8dd 854ca78b2a6c9cd2020d1326a0c5a13a"
+SETTINGS_NH="S918BXXUAGZIF 5b20b1a68f94d01bba5a776e15ffdc30 9d87d879ce01bd65c98cd7dfcf1063ab de6d142d238849198810dfe70fada8dd 854ca78b2a6c9cd2020d1326a0c5a13a
+S918U1UEU8GZIF 63b554730654baa0be881306172034bd d7831402f307b1edafcbf8eb2f92fd49 59801a6159d3a99d677de04d1c299ee6 95a0c103f5f49eb30b547885b1b0da16"
 nh_row() { echo "$SETTINGS_NH" | awk -v b="${PDA:-$(getprop ro.build.PDA)}" '$1 == b'; }
 nh_builds() { echo "$SETTINGS_NH" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//; s/ / or /g'; }
 CAM_APK=/system/priv-app/SamsungCamera/SamsungCamera.apk
@@ -160,7 +162,8 @@ CAM_APK=/system/priv-app/SamsungCamera/SamsungCamera.apk
 # patched, the patch in files/, and the firmware it came from. Any firmware whose stock Camera APK is listed
 # works; tools/cam24patch.py makes the patch and prints both md5s for another APK.
 CAMERA_24FPS="174e38e111f53c92eea54fd8b9a8c1c6 b22942b22ec14896bc02277d319b7623 SamsungCamera-24fps-S918BXXUAGZIF.patch S918BXXUAGZIF
-e7c89df10d6607ea1ddeedceee961903 650dc854741a92f54be455fc19cd4c89 SamsungCamera-24fps-17.0.00.43.patch S918WVLU8GZIF"
+e7c89df10d6607ea1ddeedceee961903 650dc854741a92f54be455fc19cd4c89 SamsungCamera-24fps-17.0.00.43.patch S918WVLU8GZIF
+44a93141af7fe2d48c10bf424eb9801f abbbd0edd129cbd6a02e9f12a32dee31 SamsungCamera-24fps-S918BXXUAGZIF.patch S918U1UEU8GZIF"
 # the row for the Camera APK in place now (stock, or our patched copy bound over it)
 cam24_row() { m=$(md5 $CAM_APK); echo "$CAMERA_24FPS" | awk -v m="$m" '$1 == m || $2 == m'; }
 # the bound Camera APK is one whose patch also unhides the 10x (the patch header says so)
