@@ -1714,6 +1714,37 @@ keep_restore() {
   [ $n = 0 ] || log "kept $n mounts inside the new layer: $(cut -d' ' -f2- $T24/keep.ok | tr '\n' ' ')"
   rm -rf $K $T24/keep.list $T24/keep.ok
 }
+# Linux stacks at most two overlays on a path (an overlay whose lower layer is another overlay counts one more), so a
+# third apply in one boot that added files to the same folder failed ("overlay on /system/etc"). A new layer on a
+# folder that already has ours is therefore mounted as one overlay over the stock folder with every earlier layer in
+# it: lowerdir = new layer : earlier layers (newest first) : stock folder. Depth stays 1 however many applies a boot
+# has. The stock folder comes from a non-recursive bind of /system (the system mount without anything mounted inside
+# it), made private so the overlays mounted on /system/<folder> later don't propagate into it.
+sys_base() {   # sys_base: $T24/sysbase is the stock /system, or 1
+  SB=$T24/sysbase
+  if ! grep -qF " $SB " /proc/self/mountinfo; then
+    mkdir -p $SB && mount -o bind /system $SB 2>/dev/null || { rmdir $SB 2>/dev/null; return 1; }
+    for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox; do [ -x $bb ] && { $bb mount --make-private $SB 2>/dev/null; break; }; done
+    grep -F " $SB " /proc/self/mountinfo | grep -q ' shared:' && mount -o private $SB 2>/dev/null
+  fi
+  # still shared (no tool could change it): a later overlay would show up inside it, so don't use it
+  if grep -F " $SB " /proc/self/mountinfo | grep -q ' shared:'; then umount $SB 2>/dev/null; return 1; fi
+  return 0
+}
+# layer_stack <folder>: our layers mounted on /system/<folder> so far, newest first, joined with ":"; nothing (and 1)
+# when it has none, or when anything else is mounted on it (another module's overlay must stay underneath, so the
+# layer then goes on top of what is there, as before)
+layer_stack() {
+  awk -v p=/system/$1 -v t=$T24/ '$5 == p {
+      for (i = 7; i <= NF && $i != "-"; i++) ;
+      if ($(i + 1) != "overlay" || $(i + 2) !~ /^s23tweaks_/) { bad = 1; next }
+      opt[++n] = $(i + 3) }
+    END { if (bad || !n) exit 1
+      for (j = n; j >= 1; j--) { k = split(opt[j], o, ",")
+        for (m = 1; m <= k; m++) if (substr(o[m], 1, 9) == "lowerdir=") { c = split(substr(o[m], 10), L, ":")
+          for (q = 1; q <= c; q++) if (index(L[q], t) == 1 && !seen[L[q]]++) out = out (out == "" ? "" : ":") L[q] } }
+      if (out == "") exit 1; print out }' /proc/self/mountinfo
+}
 layers_mount() {
   [ -d $T24/new ] || return 1
   owe "files added to /system"
@@ -1725,11 +1756,13 @@ layers_mount() {
   chcon -R u:object_r:system_file:s0 $LD; [ -d $LD/lib64 ] && chcon -R u:object_r:system_lib_file:s0 $LD/lib64
   for d in $LD/*; do d=${d##*/}
     [ -d /system/$d ] || fail "no /system/$d"
+    low=$LD/$d:/system/$d; flat=""
+    if prev=$(layer_stack $d) && sys_base && [ -d $SB/$d ]; then low=$LD/$d:$prev:$SB/$d; flat=" (one overlay: stock + $(echo "$prev" | tr ':' '\n' | grep -c .) earlier)"; fi
     keep_mounts /system/$d
-    mount -t overlay s23tweaks_$d$n -o ro,lowerdir=$LD/$d:/system/$d /system/$d ||
+    mount -t overlay s23tweaks_$d$n -o ro,lowerdir=$low /system/$d ||
       { keep_restore; fail "overlay on /system/$d (if tweaks were already added since the last reboot, reboot and apply again)"; }
     keep_restore
-    log "layer on /system/$d: $(cd $LD/$d && find . -type f | sed 's|^\./||' | tr '\n' ' ')"
+    log "layer on /system/$d$flat: $(cd $LD/$d && find . -type f | sed 's|^\./||' | tr '\n' ' ')"
   done
   [ -f $LD.binds ] && while read src dst; do
     case "$dst" in /system/lib64/*) ty=system_lib_file ;; *) ty=system_file ;; esac
