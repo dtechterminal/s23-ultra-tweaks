@@ -526,9 +526,9 @@ items (the flags do nothing on their own; `tweaks.sh unflag` removes just them).
 
 These were tried on an S23 Ultra and left out. Each one fails for a reason a module can't change. The evidence (class names, log lines) is in AGENTS.md → Known dead ends.
 
-- **24 MP in Photo mode** (S26 Camera Assistant): the Camera app has the code, but the S23's camera driver has no 24 MP stream or sensor mode.
-- **Dual recording in Video, 120 fps on the 3×/10× in Pro video, and APV recording** (S25/S26 camera switches): they appear once switched on, but the first two crash the camera driver and APV crashes the Camera app's settings.
-- **Samsung Memory** (One UI 9.5): it refuses to start below One UI 9.5, and its AI needs a Samsung service the S23 doesn't have.
+- **24 MP in Photo mode** (S26 Camera Assistant): the Camera app has the code, but the S23's camera HAL offers no 24 MP stream or sensor mode.
+- **Dual recording in Video, 120 fps on the 3×/10× in Pro video, and APV recording** (S25/S26 camera switches): each appears once switched on, but picking a Dual recording layout makes the camera service abort, 120 fps on the zoom lenses ends in frame request errors (*Unknown error occurred*), and turning APV on crashes the Camera app's settings screen.
+- **Samsung Memory** (One UI 9.5): it closes at start below One UI 9.5, and its AI needs a Samsung service (`SpacClientService`) the S23 doesn't have.
 - **Keyboard Now Nudge, natural-language Settings search answers and My Files summaries**: they need on-device models built for newer chips (none exist for the S23's SM8550), framework services the S23 doesn't start, or Samsung server credentials.
 - **Notification summaries** (part of `highlights`): prioritising works; summaries need the same missing on-device model.
 - **Wi-Fi 7 hotspot**: the S23's hostapd has no 802.11be code.
