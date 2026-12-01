@@ -502,6 +502,7 @@ const TWEAKS = [
   { id: "nowbriefnews", cat: "ai", dl: 36, persist: "unpick", name: "News in Now Brief", desc: "Adds the News card. Installs Samsung News from the Galaxy Store.", tech: "Kept only if it's signed by Samsung. Turning it off and applying uninstalls it." },
   { id: "highlights", cat: "ai", persist: "unpick", keeps: "Notification highlights' settings", name: "Notification highlights", desc: "Important notifications go to the top, and long chats get a summary.", tech: "Summaries need a Samsung account, Language Core and a supported messaging app. Samsung hasn't released the summary model for the S23's chip yet, so summaries can stay empty." },
   { id: "audioeraser", cat: "ai", dl: 34, name: "Audio Eraser", desc: "Remove wind, noise, music or voices from videos in Gallery." },
+  { id: "fancam", cat: "ai", dl: 106, exp: true, needs: "audioeraser", name: "My FanCam", desc: "Gallery follows one person in a video and reframes it around them.", tech: "The S25 Ultra's Media Context Analyzer, unmodified, on top of Audio Eraser's video engine; Gallery and Video Editor already have the feature. The S23's AI runtime can't read the S25's models, so in Video Editor a small bridge finds people with the S23's own TFLite human detector instead." },
   { id: "settingssearch", cat: "ai", dl: 10, name: "New Settings search", desc: "The S24's search bar in Settings.", tech: "Natural-language answers stay off." },
   { id: "callscreen", cat: "ai", dl: 3100, persist: "remove", name: "Call screening", desc: "Galaxy AI answers unknown callers and takes a message.", tech: "Installs Samsung Language Core, which stays installed. Screening, greeting, voice messages and the summary work; AI replies are untested." },
   { id: "bargein", cat: "ai", exp: true, name: "Talk over Bixby", desc: "Interrupt Bixby while it's answering." },
@@ -568,7 +569,7 @@ const ICON_OF = {
   logvideo: "video", camextras: "dualcam", camerahdr: "sun", hdr2023: "sun", autoframe: "frame", tenbit: "person",
   cameratweaks: "sliders", uhd60lenses: "lens",
   display: "phone", colortone: "drop", vulkan: "layers", weather: "cloud", chargewatts: "bolt",
-  galaxyai: "sparkle", nowbriefnews: "news", highlights: "bell", audioeraser: "wave", settingssearch: "search",
+  galaxyai: "sparkle", nowbriefnews: "news", highlights: "bell", audioeraser: "wave", fancam: "sparkle", settingssearch: "search",
   callscreen: "call", bargein: "mic", rambler: "mic",
   battery: "battery", features: "volume", wearretry: "watch", hideksu: "shield",
   callrec: "record", india: "flag", dual5g: "sim", nronly: "signal", natroam: "pin",
@@ -588,14 +589,14 @@ const IDS = TWEAKS.map(t => t.id);
 // Tweaks an apply can't turn off: un-picked, they stay on until a reboot. This is tweaks.sh's
 // STAYS_TILL_REBOOT, which the page reads from the module together with the phone's state; the copy
 // here is used only when that read gives nothing.
-const STAYS_FALLBACK = "airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps".split(" ");
+const STAYS_FALLBACK = "airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps fancam".split(" ");
 // Tweaks that never make Android (the framework) restart. An apply re-applies every pick, so the
 // black-screen warning is left out only when every pick, and everything that's on now, is in this list.
 const NO_FRAMEWORK_RESTART = ["tenbit", "callscreen", "nowbriefnews", "dual5g", "wearretry", "rambler", "chargewatts", "wifi7icon"];
 // the helper daemons "probe" can report as not running ("dead")
 const HELPERS = {
   hidemnt: "HideKSU's mount hiding", loop: "AirDrop's Mosey service", guard: "AirDrop's Wi-Fi crash guard",
-  moseyheal: "AirDrop's Mosey repair", recorder: "the log recorder",
+  moseyheal: "AirDrop's Mosey repair", recorder: "the log recorder", appbind: "My FanCam's person finder",
 };
 
 const WHERE = {
@@ -614,6 +615,7 @@ const WHERE = {
   vulkan: ["Vulkan", "Nothing to set; every app drawn after the restart uses Vulkan."],
   camerahdr: ["Camera HDR", "Nothing to set. Untested: shoot a bright backlit scene, compare with before, and turn it off if photos look worse."],
   audioeraser: ["Audio Eraser", "Gallery → open a video → Edit → speaker icon → Audio eraser."],
+  fancam: ["My FanCam", "Gallery → open a video with people in it → More (⋮) → My FanCam, then tap the person to follow. Video Editor's Auto reframe uses the same engine. Experimental: it follows the person boxes of the S23's own human detector, not Samsung's re-identification model."],
   colortone: ["Adaptive color tone", "Settings → Display → Adaptive color tone."],
   galaxyai: ["Now Brief", "Turn on Settings → Galaxy AI → Personal data intelligence, then swipe right on the home screen. Creative Studio is in the app drawer."],
   highlights: ["Notification highlights", "Nothing to set: both switches are on. Important notifications move to the top of the panel, and a long or repeated chat notification gets a summary when the screen is off. Only the messaging apps Android lists as summarizable produce them (WhatsApp, Messenger, Google and Samsung Messages, Telegram, Instagram and a few dozen more) and prioritizing works only in the languages its classifier knows. The on-device model itself is not on this phone: Samsung ships it as com.samsung.android.offline.language.model, and its version list covers sm8650 and newer, not the S23's sm8550. So both switches are on and the pipeline runs, but summaries stay empty until Samsung brings the model to this chipset."],
@@ -987,6 +989,7 @@ function initialSelection(p) {
   // (so a newly added tweak is not left out after a module update)
   for (const b of BUNDLES) if (b.ids.some(i => s.has(i))) for (const i of b.ids) if (available(i)) s.add(i);
   if (s.has("wifi7")) { if (available("airdrop")) s.add("airdrop"); else s.delete("wifi7"); }
+  if (s.has("fancam")) { if (available("audioeraser")) s.add("audioeraser"); else s.delete("fancam"); }
   if (s.has("india")) s.delete("callrec");
   return s;
 }
@@ -1160,11 +1163,17 @@ function onPick(id, on, quiet) {
     if (!quiet) toast("Wi-Fi 7 needs AirDrop, which isn't available for this kernel");
     on = false;
   }
+  if (id === "fancam" && on && !available("audioeraser")) {
+    if (!quiet) toast("My FanCam needs Audio Eraser, which isn't available on this phone");
+    on = false;
+  }
   on ? S.sel.add(id) : S.sel.delete(id);
   if (id === "callscreen" && on && !quiet) toast("Call screening installs Language Core; a restart doesn't remove it");
   if (id === "nowbriefnews" && on && !quiet) toast("Installs Samsung News from the Galaxy Store; a restart doesn't remove it");
   if (id === "wifi7" && on && setPick("airdrop", true)) toast("Wi-Fi 7 needs AirDrop, so AirDrop is on too");
   if (id === "airdrop" && !on && setPick("wifi7", false)) toast("Wi-Fi 7 needs AirDrop, so Wi-Fi 7 is off too");
+  if (id === "fancam" && on && setPick("audioeraser", true)) toast("My FanCam needs Audio Eraser's video engine, so Audio Eraser is on too");
+  if (id === "audioeraser" && !on && setPick("fancam", false)) toast("My FanCam needs Audio Eraser, so My FanCam is off too");
   if (id === "india" && on && setPick("callrec", false)) toast("Indian carrier features already include call recording");
   if (id === "callrec" && on && setPick("india", false)) toast("Call recording replaces Indian carrier features");
   updateRows();
@@ -2075,7 +2084,7 @@ function installMock() {
     return JSON.stringify({ version: "v1.8.5", module: true,
       phone: { model: "SM-S918W", firmware: "S918WVLU8GZIF", csc: "XAC", android: "17", kernel: "5.15.197-android13-8-34343818-abS918WVLU8GZIF", gms: 264531035, sim: new URLSearchParams(location.search).get("sim") || "40445" },
       picked: st.picked, autostart: st.autostart, applying: !!st.run, dead: (q.get("dead") || "").split(",").filter(Boolean),
-      tweaks: [tw("airdrop"), tw("battery"), tw("features"), tw("wearretry"), tw("callrec"), tw("india"), tw("hotspot6g"), tw("wifi7", w7 ? "" : "needs firmware S918WVLU8GZIF (this phone runs S918WVLU7GZE1)"), tw("wifi7icon"), tw("display"), tw("logvideo"), tw("vulkan"), tw("camerahdr"), tw("hdr2023"), tw("audioeraser"), tw("colortone"), tw("galaxyai"), tw("highlights"), tw("camextras"), tw("autoframe"), tw("settingssearch"), tw("bargein"), tw("tenbit"), tw("hideksu"), tw("weather"), tw("chargewatts"), tw("wideflash"), tw("prowbtint"), tw("zoomrocker"), tw("videosoftening"), tw("afcontrol"), tw("aelimit"), tw("slowmoaf"), tw("extstorage"), tw("anamorphic"), tw("profps"), tw("uhd60lenses"), tw("callscreen", "needs the Language Core 4.0.01.24 APK (3.1 GB) in /data/adb/s23tweaks/dl/languagecore-4.0.01.24.apk; see the README"), tw("nowbriefnews"), tw("dual5g"), tw("nronly"), tw("natroam"), tw("rambler")] });
+      tweaks: [tw("airdrop"), tw("battery"), tw("features"), tw("wearretry"), tw("callrec"), tw("india"), tw("hotspot6g"), tw("wifi7", w7 ? "" : "needs firmware S918WVLU8GZIF (this phone runs S918WVLU7GZE1)"), tw("wifi7icon"), tw("display"), tw("logvideo"), tw("vulkan"), tw("camerahdr"), tw("hdr2023"), tw("audioeraser"), tw("colortone"), tw("galaxyai"), tw("highlights"), tw("camextras"), tw("autoframe"), tw("settingssearch"), tw("bargein"), tw("tenbit"), tw("hideksu"), tw("weather"), tw("chargewatts"), tw("wideflash"), tw("prowbtint"), tw("zoomrocker"), tw("videosoftening"), tw("afcontrol"), tw("aelimit"), tw("slowmoaf"), tw("extstorage"), tw("anamorphic"), tw("profps"), tw("uhd60lenses"), tw("callscreen", "needs the Language Core 4.0.01.24 APK (3.1 GB) in /data/adb/s23tweaks/dl/languagecore-4.0.01.24.apk; see the README"), tw("nowbriefnews"), tw("fancam"), tw("dual5g"), tw("nronly"), tw("natroam"), tw("rambler")] });
   }
   // A command made of "echo @@name; ..." parts (see PARTS): answer each part by its name.
   function parts(cmd) {

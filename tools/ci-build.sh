@@ -11,8 +11,8 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 # kind:src/<dir>:the file its build.sh writes
-TARGETS="ndk:hidemnt:device/files/hidemnt ndk:omcdec:device/files/omcdec ndk:efstool:device/files/efstool
-ndk:c2pashim:device/files/libC2paDps-shim.so apk:aicorestub:device/files/aicore-stub.apk apk:aodbright:device/files/aodbright.apk"
+TARGETS="ndk:hidemnt:device/files/hidemnt ndk:appbind:device/files/appbind ndk:omcdec:device/files/omcdec ndk:efstool:device/files/efstool
+ndk:c2pashim:device/files/libC2paDps-shim.so ndk:snaptfl:device/files/libsnap_aidl-snaptfl.so apk:aicorestub:device/files/aicore-stub.apk apk:aodbright:device/files/aodbright.apk"
 if [ "${1:-}" = --list ]; then for t in $TARGETS; do echo "${t#*:*:}"; done; exit 0; fi
 BASE=${1:-}
 fail=0
