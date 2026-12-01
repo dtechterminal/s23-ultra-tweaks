@@ -1429,6 +1429,8 @@ camlab_lines() {
     echo "<local name=\"SUPPORT_$k\" value=\"true\"/>"
   done
 }
+# the camlab switches the bound camera-feature.xml has on (what is in effect, whatever the skip file says now)
+camlab_on() { for k in $CAMLAB_KEYS; do grep -q "name=\"SUPPORT_$k\" value=\"true\"" $CF 2>/dev/null && printf '%s ' $k; done; }
 CF_SLOWMOAF='<local name="SUPPORT_SLOW_MOTION_AF_DURING_RECORDING" value="true"/>'
 CF_ANAMORPHIC='<local name="SUPPORT_CAMERA_ASSISTANT_ANAMORPHIC_LENS" value="true"/>'
 CF_ANAMORPHIC_SCALER='<local name="SUPPORT_CAMERA_ASSISTANT_ANAMORPHIC_LENS_HW_SCALER" value="true"/>'
@@ -3714,7 +3716,10 @@ why_not() {
         { echo "this phone's /system/framework/services.jar (md5 $m) isn't one a patch was made from ($(echo "$HIDEKSU_JARS" | cut -d' ' -f3- | tr '\n' ',' | sed 's/,$//; s/,/, /g')); tools/hideksupatch.sh can make one"; return; }
       pkg_has me.weishu.kernelsu || echo "the KernelSU manager (me.weishu.kernelsu) isn't installed, so there's nothing to hide" ;;
     hdr2023) for f in $H23_LIBS; do [ -f /system/lib64/$f ] || { echo "this phone has no /system/lib64/$f to replace"; return; }; done ;;
-    logvideo|camextras|wideflash|prowbtint|zoomrocker|slowmoaf|extstorage|anamorphic|uhd60lenses|camlab) cf_ok || echo "this firmware's $CF can't be edited" ;;
+    logvideo|camextras|wideflash|prowbtint|zoomrocker|slowmoaf|extstorage|anamorphic|uhd60lenses) cf_ok || echo "this firmware's $CF can't be edited" ;;
+    camlab)
+      cf_ok || { echo "this firmware's $CF can't be edited"; return; }
+      [ -n "$(camlab_lines)" ] || echo "every camlab switch is listed in $CAMLAB_SKIP" ;;
     profps) cf_ok || echo "this firmware's $CF can't be edited" ;;
     galaxyai)
       for p in $GAI_APPS; do [ -f /system/$p/${p#*/}.apk ] || { echo "this phone has no /system/$p/${p#*/}.apk to replace"; return; }; done ;;
@@ -3798,7 +3803,7 @@ is_on() {
     wideflash) bound $CF && grep -q 'name="SUPPORT_FLASH_IN_WIDE_LENS" value="true"' $CF 2>/dev/null ;;
     prowbtint) bound $CF && grep -q 'name="SUPPORT_PRO_WHITE_BALANCE_TINT" value="true"' $CF 2>/dev/null ;;
     zoomrocker) bound $CF && grep -q 'name="SUPPORT_VIDEO_MODE_ZOOM_ROCKER" value="true"' $CF 2>/dev/null ;;
-    camlab) bound $CF && grep -qE 'name="SUPPORT_(HYPER_LAPSE_NIGHT|HYPER_LAPSE_SUPER_STEADY|CAMERA_ASSISTANT_DOF_ADAPTER)" value="true"' $CF 2>/dev/null ;;
+    camlab) bound $CF && [ -n "$(camlab_on)" ] ;;
     videosoftening) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_VIDEO_SOFTENING>TRUE<' $FF 2>/dev/null ;;
     afcontrol) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AFSPEED>TRUE<' $FF 2>/dev/null && grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AFSENSITIVITY>TRUE<' $FF 2>/dev/null ;;
     aelimit) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AUTO_EXPOSURE_LIMIT>TRUE<' $FF 2>/dev/null ;;
@@ -4309,7 +4314,7 @@ status)
   echo "wideflash: $(is_on wideflash && echo on || echo off)"
   echo "prowbtint: $(is_on prowbtint && echo on || echo off)"
   echo "zoomrocker: $(is_on zoomrocker && echo on || echo off)"
-  echo "camlab: $(is_on camlab && echo "on ($(camlab_lines | sed -n 's/.*name="SUPPORT_\([^"]*\)".*/\1/p' | tr '\n' ' '))" || echo off)"
+  echo "camlab: $(is_on camlab && echo "on ($(camlab_on | sed 's/ $//'))" || echo off)"
   echo "videosoftening: $(is_on videosoftening && echo on || echo off)"
   echo "afcontrol: $(is_on afcontrol && echo on || echo off)"
   echo "aelimit: $(is_on aelimit && echo on || echo off)"
