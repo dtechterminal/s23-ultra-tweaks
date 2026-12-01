@@ -1677,7 +1677,8 @@ wideflash_unpref() {
 # /system/etc layer. An overlay hides whatever is mounted inside its folder, so layers_mount puts
 # those mounts back on top (keep_mounts), and the tweaks' own single-file binds come after it. Each step checks what the phone shows, not the mount table, so a re-apply only adds what's
 # missing.
-tlayer() { mkdir -p $T24; mounted $T24 tmpfs || mount -t tmpfs -o mode=755 s23tweaks_layers $T24; }
+# private at once, so nothing mounted under it later (sys_base's bind of /system, keep_mounts' binds) shows up in apps
+tlayer() { mkdir -p $T24; mounted $T24 tmpfs || { mount -t tmpfs -o mode=755 s23tweaks_layers $T24 && mk_private $T24; }; }
 same_size() { [ "$(stat -c %s "$1" 2>/dev/null)" = "$(stat -c %s "$2" 2>/dev/null)" ]; }
 # stage <folder under /system> <source file>: add the file to the next layer unless /system shows it. The
 # layer gets an empty placeholder; layers_mount binds the downloaded file over it (no copy in RAM).
@@ -1719,19 +1720,29 @@ keep_restore() {
 # folder that already has ours is therefore mounted as one overlay over the stock folder with every earlier layer in
 # it: lowerdir = new layer : earlier layers (newest first) : stock folder. Depth stays 1 however many applies a boot
 # has. The stock folder comes from a non-recursive bind of /system (the system mount without anything mounted inside
-# it), made private so the overlays mounted on /system/<folder> later don't propagate into it.
+# it), made private so the overlays mounted on /system/<folder> later don't propagate into it. $T24 is made private
+# before that bind (tlayer, and here for a $T24 an older version mounted), so the bind never propagates to apps' mount
+# namespaces: a bind of /system under /dev is a line root detectors look for. Like the layers that use it as their
+# lowest lowerdir, $SB stays mounted until the reboot: nothing unmounts or deletes $T24 (cleanup removes only $V).
+is_shared() { awk -v p="$1" '$5 == p' /proc/self/mountinfo | tail -n 1 | grep -q ' shared:'; }
+mk_private() {   # mk_private <mount point>: 0 when the top mount there is no longer shared
+  for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox; do [ -x $bb ] && { $bb mount --make-private $1 2>/dev/null; break; }; done
+  is_shared $1 && mount -o private $1 2>/dev/null
+  ! is_shared $1
+}
 sys_base() {   # sys_base: $T24/sysbase is the stock /system, or 1
   SB=$T24/sysbase
   if ! grep -qF " $SB " /proc/self/mountinfo; then
+    mk_private $T24 || return 1   # shared: the bind would be copied into every app's namespace
     mkdir -p $SB && mount -o bind /system $SB 2>/dev/null || { rmdir $SB 2>/dev/null; return 1; }
-    for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox; do [ -x $bb ] && { $bb mount --make-private $SB 2>/dev/null; break; }; done
-    grep -F " $SB " /proc/self/mountinfo | grep -q ' shared:' && mount -o private $SB 2>/dev/null
+    mk_private $SB
   fi
   # still shared (no tool could change it): a later overlay would show up inside it, so don't use it
-  if grep -F " $SB " /proc/self/mountinfo | grep -q ' shared:'; then umount $SB 2>/dev/null; return 1; fi
+  if is_shared $SB; then umount $SB 2>/dev/null; return 1; fi
   return 0
 }
-# layer_stack <folder>: our layers mounted on /system/<folder> so far, newest first, joined with ":"; nothing (and 1)
+# layer_stack <folder>: our layers mounted on /system/<folder> so far, newest first, joined with ":" (never $T24/sysbase,
+# the stock folder an earlier flat layer already lists last; overlayfs refuses the same lower layer twice); nothing (and 1)
 # when it has none, or when anything else is mounted on it (another module's overlay must stay underneath, so the
 # layer then goes on top of what is there, as before)
 layer_stack() {
@@ -1742,7 +1753,7 @@ layer_stack() {
     END { if (bad || !n) exit 1
       for (j = n; j >= 1; j--) { k = split(opt[j], o, ",")
         for (m = 1; m <= k; m++) if (substr(o[m], 1, 9) == "lowerdir=") { c = split(substr(o[m], 10), L, ":")
-          for (q = 1; q <= c; q++) if (index(L[q], t) == 1 && !seen[L[q]]++) out = out (out == "" ? "" : ":") L[q] } }
+          for (q = 1; q <= c; q++) if (index(L[q], t) == 1 && index(L[q], t "sysbase/") != 1 && !seen[L[q]]++) out = out (out == "" ? "" : ":") L[q] } }
       if (out == "") exit 1; print out }' /proc/self/mountinfo
 }
 layers_mount() {
