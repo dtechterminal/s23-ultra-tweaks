@@ -168,6 +168,7 @@ rambler|D|-|0|Gboard Rambler: the Pixel 10/11's Gemini voice typing that drops f
 chargewatts|C|cw|1|Charging watts: the lock screen and Always On Display charging lines show the power going into the battery and what holds it back, e.g. 'Super fast charging 2.0: 63% • 10.8 W (phone warm)' (patched SystemUI, checked by MD5; AOD needs the built-in Always On Display 8.9.65.90; 9 MB download; experimental; pick it by number)
 wifi7icon|A|cw|1|Wi-Fi 7 status icon: a Wi-Fi 7 (802.11be) connection shows Samsung's own Wi-Fi 7 icon in the status bar instead of the Wi-Fi 6 one (the drawables and icon are already in SystemUI; this just lets WifiRepositoryImpl reach them). Same patched SystemUI as Charging watts, checked by MD5; experimental; pick it by number)
 nowbriefnews|D|nb|0|Now Brief news: Now Brief's News card (top stories for the SIM's country). Now Brief shows it only when Samsung News is installed, and the S23 has none, so this installs Samsung's own Samsung News from the Galaxy Store (36 MB; kept only if signed by Samsung). Stays after a reboot; unpicking uninstalls it. Audio Brief needs no tweak: Now Brief settings > Show Audio Brief button
+camlab|B|-|1|Camera lab (experimental): Super steady and Night hyperlapse in Hyperlapse, and Camera Assistant's DOF adapter correction (newer models' camera switches the S23's own Camera app has)
 # <<< TWEAKS
 EOF
 avail=(); why=()
@@ -481,6 +482,7 @@ case " $picked " in *" camextras "*) info "Camera extras: Camera > More > Direct
 case " $picked " in *" wideflash "*) info "Flash on ultrawide: Camera > Photo flash and Video torch on the 0.6x lens; Camera Assistant shows the wide-flash option." ;; esac
 case " $picked " in *" prowbtint "*) info "White-balance tint: Camera > Pro or Pro video > white balance > Tint slider." ;; esac
 case " $picked " in *" zoomrocker "*) info "Zoom rocker: the smooth zoom slider in Camera > Video." ;; esac
+case " $picked " in *" camlab "*) info "Camera lab: Hyperlapse > quick controls: Super steady and Night hyperlapse; Camera Assistant > DOF adapter correction." ;; esac
 case " $picked " in *" videosoftening "*) info "Video softening: Camera > Settings > Camera Assistant > Video softening (Off / Medium / High)." ;; esac
 case " $picked " in *" afcontrol "*) info "Autofocus controls: Camera > Settings > Camera Assistant > AF speed and AF sensitivity." ;; esac
 case " $picked " in *" aelimit "*) info "Auto exposure limit: Camera > Settings > Camera Assistant > Auto exposure limit." ;; esac

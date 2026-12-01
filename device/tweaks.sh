@@ -34,7 +34,7 @@
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage
@@ -68,7 +68,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -1407,6 +1407,28 @@ CF_WIDEFLASH='<local name="SUPPORT_FLASH_IN_WIDE_LENS" value="true"/>'
 CF_WIDEFLASH_CA='<local name="SUPPORT_CAMERA_ASSISTANT_WIDE_FLASH_MENU" value="true"/>'
 CF_PROWBTINT='<local name="SUPPORT_PRO_WHITE_BALANCE_TINT" value="true"/>'
 CF_ZOOMROCKER='<local name="SUPPORT_VIDEO_MODE_ZOOM_ROCKER" value="true"/>'
+# camlab (experimental): switches Samsung Camera 17.0.00.43 reads from camera-feature.xml with a default of false
+# (e5/f.d1: da/a.l(key, false, ...)), which newer models turn on. Tested on an S918U1 (S918U1UEU8GZIF, 2026-12-01):
+#   HYPER_LAPSE_SUPER_STEADY: Hyperlapse gets Super steady (FHD); recorded a valid 1080p HEVC clip.
+#   HYPER_LAPSE_NIGHT: Hyperlapse's quick controls get Night hyperlapse (not with Super steady, the app's own rule);
+#     recorded a valid UHD HEVC clip (in a lit room, so the night processing itself wasn't judged).
+#   CAMERA_ASSISTANT_DOF_ADAPTER: Camera Assistant > DOF adapter correction (flips Pro/Pro video for an external
+#     depth-of-field adapter); the page opens, untested with an adapter.
+# Dropped after that test (see AGENTS.md, Known dead ends): DUAL_RECORDING_IN_VIDEO_MODE (the camera provider aborts
+# in ChiMulticameraBase::CreateUsecaseRequestObjectInputParam), PRO_VIDEO_TELE_LENS_120FPS / _SECOND_TELE_ (3x at
+# UHD 120: request errors, "Unknown error occurred"), and DIRECTORS_VIEW_AUTO_TRACKING, CAMERA_ASSISTANT_NIGHT_VIDEO,
+# CAMERA_ASSISTANT_AUTO_ZOOM_STYLE (Flex-mode, foldables only) and CAMERA_ASSISTANT_CROP_ZOOM_X10 (no visible change).
+# Never on: SUPPORT_DOCUMENT_SCAN_OBJECT_REMOVAL and _CAMERA_ASSISTANT_CAMERA_TIMEOUT are already on for the S23, and
+# SUPPORT_SUPER_STEADY_HDR10_RECORDING needs SEM_FIRST_SDK_INT >= 34 (the S23 shipped with 33).
+# A name in $CAMLAB_SKIP (one per line, with or without SUPPORT_) is left out.
+CAMLAB_KEYS="HYPER_LAPSE_NIGHT HYPER_LAPSE_SUPER_STEADY CAMERA_ASSISTANT_DOF_ADAPTER"
+CAMLAB_SKIP=$V/camlab-skip.txt
+camlab_lines() {
+  for k in $CAMLAB_KEYS; do
+    grep -qxE "(SUPPORT_)?$k" $CAMLAB_SKIP 2>/dev/null && continue
+    echo "<local name=\"SUPPORT_$k\" value=\"true\"/>"
+  done
+}
 CF_SLOWMOAF='<local name="SUPPORT_SLOW_MOTION_AF_DURING_RECORDING" value="true"/>'
 CF_ANAMORPHIC='<local name="SUPPORT_CAMERA_ASSISTANT_ANAMORPHIC_LENS" value="true"/>'
 CF_ANAMORPHIC_SCALER='<local name="SUPPORT_CAMERA_ASSISTANT_ANAMORPHIC_LENS_HW_SCALER" value="true"/>'
@@ -3692,7 +3714,7 @@ why_not() {
         { echo "this phone's /system/framework/services.jar (md5 $m) isn't one a patch was made from ($(echo "$HIDEKSU_JARS" | cut -d' ' -f3- | tr '\n' ',' | sed 's/,$//; s/,/, /g')); tools/hideksupatch.sh can make one"; return; }
       pkg_has me.weishu.kernelsu || echo "the KernelSU manager (me.weishu.kernelsu) isn't installed, so there's nothing to hide" ;;
     hdr2023) for f in $H23_LIBS; do [ -f /system/lib64/$f ] || { echo "this phone has no /system/lib64/$f to replace"; return; }; done ;;
-    logvideo|camextras|wideflash|prowbtint|zoomrocker|slowmoaf|extstorage|anamorphic|uhd60lenses) cf_ok || echo "this firmware's $CF can't be edited" ;;
+    logvideo|camextras|wideflash|prowbtint|zoomrocker|slowmoaf|extstorage|anamorphic|uhd60lenses|camlab) cf_ok || echo "this firmware's $CF can't be edited" ;;
     profps) cf_ok || echo "this firmware's $CF can't be edited" ;;
     galaxyai)
       for p in $GAI_APPS; do [ -f /system/$p/${p#*/}.apk ] || { echo "this phone has no /system/$p/${p#*/}.apk to replace"; return; }; done ;;
@@ -3776,6 +3798,7 @@ is_on() {
     wideflash) bound $CF && grep -q 'name="SUPPORT_FLASH_IN_WIDE_LENS" value="true"' $CF 2>/dev/null ;;
     prowbtint) bound $CF && grep -q 'name="SUPPORT_PRO_WHITE_BALANCE_TINT" value="true"' $CF 2>/dev/null ;;
     zoomrocker) bound $CF && grep -q 'name="SUPPORT_VIDEO_MODE_ZOOM_ROCKER" value="true"' $CF 2>/dev/null ;;
+    camlab) bound $CF && grep -qE 'name="SUPPORT_(HYPER_LAPSE_NIGHT|HYPER_LAPSE_SUPER_STEADY|CAMERA_ASSISTANT_DOF_ADAPTER)" value="true"' $CF 2>/dev/null ;;
     videosoftening) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_VIDEO_SOFTENING>TRUE<' $FF 2>/dev/null ;;
     afcontrol) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AFSPEED>TRUE<' $FF 2>/dev/null && grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AFSENSITIVITY>TRUE<' $FF 2>/dev/null ;;
     aelimit) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AUTO_EXPOSURE_LIMIT>TRUE<' $FF 2>/dev/null ;;
@@ -3968,6 +3991,8 @@ $CF_WIDEFLASH_CA"
 $CF_PROWBTINT"
   has zoomrocker && cf_add="$cf_add
 $CF_ZOOMROCKER"
+  has camlab && cf_add="$cf_add
+$(camlab_lines)"
   has slowmoaf && cf_add="$cf_add
 $CF_SLOWMOAF"
   has anamorphic && cf_add="$cf_add
@@ -4284,6 +4309,7 @@ status)
   echo "wideflash: $(is_on wideflash && echo on || echo off)"
   echo "prowbtint: $(is_on prowbtint && echo on || echo off)"
   echo "zoomrocker: $(is_on zoomrocker && echo on || echo off)"
+  echo "camlab: $(is_on camlab && echo "on ($(camlab_lines | sed -n 's/.*name="SUPPORT_\([^"]*\)".*/\1/p' | tr '\n' ' '))" || echo off)"
   echo "videosoftening: $(is_on videosoftening && echo on || echo off)"
   echo "afcontrol: $(is_on afcontrol && echo on || echo off)"
   echo "aelimit: $(is_on aelimit && echo on || echo off)"

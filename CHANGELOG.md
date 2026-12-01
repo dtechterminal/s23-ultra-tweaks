@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.19
+
+- **New `camlab` tweak (Camera lab), experimental.** Camera switches newer models turn on in `camera-feature.xml` that the S23's own Samsung Camera 17.0.00.43 has code for, each off by default in the app (`e5/f`): Super steady and Night hyperlapse in Hyperlapse, and Camera Assistant's DOF adapter correction. Tested on an S918U1 by driving the camera over adb: both Hyperlapse options record valid HEVC clips (FHD with Super steady, UHD at night). The first test build also had Dual recording in Video, 120 fps on the 3×/10× in Pro video and an `apv` tweak (Pro video's APV with Android's APV encoder turned on); all three crash on the S23 and were dropped. A switch named in `/data/adb/s23tweaks/camlab-skip.txt` is left out.
+
 ## v1.8.18
 
 - **Fix: with both `colortone` and `highlights`, a file of the module stayed mounted under `/data/adb` until a reboot** (#77, #79). `highlights` bound its patched Settings on top of colortone's bind. A bind made from a file in `/data` joins `/data`'s mount peer group (Android mounts `/data` shared), so the kernel copied that second bind onto colortone's own patched file as well: the bug reports' third Settings line, `/data/adb/s23tweaks/payload/colortone/SecSettings.apk <- …/highlights/SecSettings.apk`. Until a reboot that file read as highlights' copy and couldn't be replaced or deleted (a colortone update in the same boot would have been skipped and downloaded again at every apply, and removing the module left it behind), and a mount under `/data/adb` shows to every app. It happened at the first apply with both picked, not only on a re-apply. Settings now gets one bind: highlights' copy, which already has colortone's patch, goes on in place of colortone's bind. An apply also puts a boot that an earlier version stacked back to one bind (one framework restart). Reproduced and checked on a Linux kernel with a shared mount, not on a phone.
