@@ -522,6 +522,17 @@ items (the flags do nothing on their own; `tweaks.sh unflag` removes just them).
 - `callrec` and `india` work on the carrier config of whatever sales code the phone runs (the folder in `mdc.system.path`). `callrec` decodes the stock `cscfeature.xml` on the phone (`files/omcdec`, from `src/omcdec`) and adds the two recording keys to every `FeatureSet`, so it needs no per-firmware files. `india` binds the INS files of S918BXXUAGZIF (One UI 9) over the phone's `cscfeature.xml`, `customer_carrier_feature.json` and `customer.xml`, and adds the INS keystrings and regulatory images to a copy of its prism folder. `india` also runs `resetprop` so the phone reports itself as the Indian S23 Ultra (model `SM-S918B`, sales code `INS`, country `IN`): Samsung's server then accepts it as an Indian device, so Samsung Wallet's India features (UPI, DigiLocker, transit) and the 6 GHz hotspot work. That is a runtime property override only — it reverts on reboot and writes none of the CSC files, so there is no factory-reset risk — but while it is on the reported model changes for every app, and adding bank payment cards may still fail because that path checks the real model through hardware attestation. So far `callrec` is tested on XAC and EUX, and `india` on XAC (carrier config and Samsung Wallet verified). Neither tweak ever writes the sales code (`mps_code.dat`, `sales_code.dat`, `omc.info`); changing those on disk can factory-reset the phone.
 - Tested on an SM-S918W (S918WVLU8GZIF, XAC, Android 17, Play services 26.45). On an SM-S918B (S918BXXUAGZIF, EUX) `airdrop`, `wifi7` (without a multi-link connection), `colortone`, `callrec` and `battery` have also been tested. A contributor tested the 24 fps unlock (now part of `profps`) on an S918B (S918BXXUAGZIF). On an SM-S918U1 (S918U1UEU8GZIF, XAA) `logvideo` records Log in HEVC, and `tenbit` found its three changes in that build's own camera driver. Reports from other models are welcome.
 
+### Explored and dropped
+
+These were tried on an S23 Ultra and left out. Each one fails for a reason a module can't change. The evidence (class names, log lines) is in AGENTS.md → Known dead ends.
+
+- **24 MP in Photo mode** (S26 Camera Assistant): the Camera app has the code, but the S23's camera driver has no 24 MP stream or sensor mode.
+- **Dual recording in Video, 120 fps on the 3×/10× in Pro video, and APV recording** (S25/S26 camera switches): they appear once switched on, but the first two crash the camera driver and APV crashes the Camera app's settings.
+- **Samsung Memory** (One UI 9.5): it refuses to start below One UI 9.5, and its AI needs a Samsung service the S23 doesn't have.
+- **Keyboard Now Nudge, natural-language Settings search answers and My Files summaries**: they need on-device models built for newer chips (none exist for the S23's SM8550), framework services the S23 doesn't start, or Samsung server credentials.
+- **Notification summaries** (part of `highlights`): prioritising works; summaries need the same missing on-device model.
+- **Wi-Fi 7 hotspot**: the S23's hostapd has no 802.11be code.
+
 <a id="other-firmware-let-your-ai-agent-build-it"></a>
 
 ## 🤖 Other firmware: let your AI agent build it
