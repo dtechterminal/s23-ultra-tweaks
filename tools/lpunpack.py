@@ -77,13 +77,17 @@ def main(argv):
     with open(img, 'rb') as f:
         parts = read_metadata(f)
         names = {n for n, _ in parts}
-        missing = want - names
+        # An A/B super (the S25 Ultra's) names its partitions system_a, system_b, ...: a wanted name it doesn't
+        # have is taken from slot A and still written as <name>.img, so callers can say "system" for every phone
+        slot = {w + '_a': w for w in want if w not in names and w + '_a' in names}
+        missing = want - names - set(slot.values())
         if missing:
             sys.exit(f'not in this image: {" ".join(sorted(missing))} (it has: {" ".join(sorted(names))})')
         for name, ext in parts:
-            if (not want or name in want) and ext:
-                write_partition(f, ext, os.path.join(out, name + '.img'))
-                print(f'{name}.img')
+            if (not want or name in want or name in slot) and ext:
+                n = slot.get(name, name)
+                write_partition(f, ext, os.path.join(out, n + '.img'))
+                print(f'{n}.img')
 
 
 if __name__ == '__main__':

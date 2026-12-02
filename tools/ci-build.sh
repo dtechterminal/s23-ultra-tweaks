@@ -11,8 +11,8 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 # kind:src/<dir>:the file its build.sh writes
-TARGETS="ndk:hidemnt:device/files/hidemnt ndk:omcdec:device/files/omcdec ndk:efstool:device/files/efstool
-ndk:c2pashim:device/files/libC2paDps-shim.so apk:aicorestub:device/files/aicore-stub.apk apk:aodbright:device/files/aodbright.apk"
+TARGETS="ndk:hidemnt:device/files/hidemnt ndk:appbind:device/files/appbind ndk:omcdec:device/files/omcdec ndk:efstool:device/files/efstool
+ndk:c2pashim:device/files/libC2paDps-shim.so ndk:snaptfl:device/files/libsnap_aidl-snaptfl.so apk:aicorestub:device/files/aicore-stub.apk apk:aodbright:device/files/aodbright.apk"
 if [ "${1:-}" = --list ]; then for t in $TARGETS; do echo "${t#*:*:}"; done; exit 0; fi
 BASE=${1:-}
 fail=0
@@ -27,6 +27,8 @@ for t in $TARGETS; do
     aodbright) sh "src/$src/build.sh" "$ROOT/device/files" ;;   # it writes into the folder it's given
     *) bash "src/$src/build.sh" ;;
   esac
+  # git diff is quiet for an untracked file too: say so instead of claiming it matches
+  if ! git ls-files --error-unmatch -- "$out" >/dev/null 2>&1; then echo "$out: built (new, not committed yet)"; continue; fi
   if git diff --quiet -- "$out"; then echo "$out: matches the committed copy"; continue; fi
   if [ -n "$BASE" ] && ! git diff --quiet "$BASE...HEAD" -- "$out"; then
     echo "::error file=$out::$out is changed here but doesn't match what src/$src/build.sh builds"; fail=1

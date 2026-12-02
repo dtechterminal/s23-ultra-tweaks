@@ -8,6 +8,7 @@ firmware S918W SM-S918W XAC S918WVLU8GZIF/S918WOYV8GZIF/S918WVLU8GZIF/S918WVLU8G
 firmware S918B SM-S918B EUX S918BXXUAGZIF/S918BOXMAGZIF/S918BXXUAGZIF/S918BXXUAGZIF
 firmware S918U1 SM-S918U1 XAA S918U1UEU8GZIF/S918U1OYM8GZIF/S918U1UEU8GZIF/S918U1UEU8GZIF
 firmware S928B SM-S928B EUX S928BXXS6EZK1/S928BOXM6EZK1/S928BXXS6EZK1/S928BXXS6EZK1
+firmware S938B SM-S938B EUX S938BXXSEDZK4/S938BOXMEDZK4/S938BXXSEDZK4/S938BXXSEDZK4
 firmware S918W-BWKA SM-S918W XAC S918WVLS2BWKA/S918WOYV2BWKA/S918WVLS2BWKA/S918WVLS2BWKA
 #
 # survey <firmware id>: CI lists the SHA-256 of every file in that firmware's partitions (artifact
@@ -62,6 +63,16 @@ S928B/CallAssistant.apk                                   S928B      system:syst
 S928B/SamsungSmartSuggestions.apk                         S928B      system:system/priv-app/SamsungSmartSuggestions/SamsungSmartSuggestions.apk f8e5b3a0822a241664a27f4e8122f5a534cf2161d39eb8f39761151abd388a42
 S928B/SketchBook.apk                                      S928B      system:system/app/SketchBook/SketchBook.apk f5bc197202eb64153cd6441c590eba8d2b9dfa5b2b54112ec42adcbbc41e3a76
 S928B/SecSettingsIntelligence.apk                         S928B      system:system/priv-app/SecSettingsIntelligence/SecSettingsIntelligence.apk dcad127a8f74a07159aa8bd5d51b3a6e52d13b1827738f8ab41757b83b613f2f
+# fancam (S25 Ultra, One UI 9: Media Context Analyzer engine and its SM8750 models; A/B super, slot A)
+S938B/libmediacontextanalyzer.so                                       S938B  system:system/lib64/libmediacontextanalyzer.so bedfc253a4c577d6917f2a79412c1c98d7c43cf5b2101406de9e970e526fabd7
+S938B/libcontextanalyzer_jni.media.samsung.so                          S938B  system:system/lib64/libcontextanalyzer_jni.media.samsung.so 51bc86ad719680b4198767b5b9d724f4f2953772a1732597cb3a743f6d4ef963
+S938B/libauto-reframing-arm64-v8a.so                                   S938B  system:system/lib64/libauto-reframing-arm64-v8a.so e8921a043f2050d69d11f906820a400054c835bebd0f743bff7a33405c42f835
+S938B/libvideo-highlight-arm64-v8a.so                                  S938B  system:system/lib64/libvideo-highlight-arm64-v8a.so 1b5be48abfb9d37c5b3f75d85bcb618a12818c832e8d24d4a487a7623be7351c
+S938B/07-03_Video_HumanPetDetection_v2.0.1_SM8750_SNPE233.dlc          S938B  system:system/etc/mediacontextanalyzer/07-03_Video_HumanPetDetection_v2.0.1_SM8750_SNPE233.dlc 0c054f1173f953350f2bc9106cd67c61ebb6a85e7f3d8aaa84ebdaac384d330c
+S938B/07-04_Video_HumanPetPose_v3.1.1_SM8750_SNPE233.dlc               S938B  system:system/etc/mediacontextanalyzer/07-04_Video_HumanPetPose_v3.1.1_SM8750_SNPE233.dlc 11eaa5d265e90a4815a4d3fbae60f88a857f8778db1622e0a4f4ee58f9a221ba
+S938B/07-05_Video_KeywordClassification_v1.1.1_SM8750_SNPE233.dlc      S938B  system:system/etc/mediacontextanalyzer/07-05_Video_KeywordClassification_v1.1.1_SM8750_SNPE233.dlc 925848184a51f8e476b66c1270b32e407a592ee3352c4dcacb35a1e4f0a6ae37
+S938B/07-21_Video_ReframingTargetLocator_v0.1.0_SM8750_SNPE233.dlc     S938B  system:system/etc/mediacontextanalyzer/07-21_Video_ReframingTargetLocator_v0.1.0_SM8750_SNPE233.dlc 8e07d945f1eb4f9e87970960ceaacdc7978832efcc9f4ef9c0baff2cd8880fd6
+S938B/07-22_Video_ReframingReID_v0.2.3_SM8750_SNPE233.dlc              S938B  system:system/etc/mediacontextanalyzer/07-22_Video_ReframingReID_v0.2.3_SM8750_SNPE233.dlc 5f30ac653bfdc482ae5b2fdfa7ee22411bf2869405f2ad36868aad6e839f5f12
 #
 # <name> upload <where it's from>[,signer=<APK certificate SHA-256>] <sha256>: a file in no firmware listed here
 # (a Galaxy Store update), uploaded once by a maintainer. tools/payload.sh checks an APK's signer (apksigner).

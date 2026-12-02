@@ -1,0 +1,62 @@
+# My FanCam on the S23 Ultra: why no one is detected (2026-11-30)
+# Phone: SM-S918U1, S918U1UEU8GZIF (One UI 9, Android 17), module v1.8.17-u1test3 with fancam (S25 Ultra Media Context
+# Analyzer from S938BXXSEDZK4, unmodified). Read from the phone with `adb logcat -d -b all` (nothing cleared or changed).
+#
+# Root cause: the S23's SNAP runtime is v22.11.30 (late 2022). It can't read the S25's SNPE 2.33 .dlc models: opening
+# Locator.dlc fails while parsing the container (error_code=310, "Dlc read failure ... Dl Container"), before any
+# processor is chosen, so no CORE value (NPU/GPU/CPU) helps. Everything else works: the flags, the JNI library, the
+# engine, its models' paths and the SNAP client all load, and there are no SELinux denials for any of it.
+#
+# Fix (v1.8.19): files/libsnap_aidl-snaptfl.so (src/snaptfl, adapted from Furkan-Tsc's MIT libsnap_tfl.c) stands in for
+# the SNAP client in Video Editor only and runs the S23's own HumanDetector.tflite. First tried in Video Editor's native
+# library folder (u1test4): never loaded, the real client's constructor still ran in Video Editor, because the engine
+# resolves the client in the system namespace. So files/appbind (src/appbind) binds it over
+# /system/lib64/libsnap_aidl.snap.samsung.so inside Video Editor's mount namespace only, as each Video Editor process starts.
+#
+# Video Editor opens My FanCam (Gallery > video > More > My FanCam starts Video Editor's reframe):
+11-30 20:27:04.003 32756 32756 I [VE]ReframeFunction: initFunction
+# The engine loads, finds its models and opens the SNAP client:
+11-30 20:27:07.090 32756   631 I MCA_MediaAnalysisManager: CreateMediaContextAnalyzer called
+11-30 20:27:07.090 32756   631 I MCA_MediaAnalysisManager: Version: 3.1.3
+11-30 20:27:07.134 32756   631 I MCA_HumanPetDetector: chipname is SM8550
+11-30 20:27:07.135 32756   631 I snap_aidl_v6: CreateSnapSession: Create called on snap session
+# The SNAP service (vendor) tries to open the S25's model and can't read it:
+11-30 20:27:04.682   421   512 I snap_api::V4: SNAP v22.11.30~~d714610f (64-bit)
+11-30 20:27:04.682   421   513 I snap_api::V4: SNAP v22.11.30~~d714610f (64-bit)
+11-30 20:27:07.282   649   651 E snap_api::snpe: Container is NULL and failed with reason: (error_code=310; error_message=Dlc read failure. Failed to read archive file ; error_component=Dl Container; line_no=552; thread_id=516783815616), return error model_name is (Locator.dlc)
+11-30 20:27:07.282   649   651 E snap_api::V4: Wrapper function failure at: Open
+11-30 20:27:07.282   649   651 E snap_api::V4: Adapter Open failed, Call close API to release the resources 
+11-30 20:27:07.285   649   651 E snap_service_aidl: Open status not ok
+# So the engine gives up on the model and the reframe finds no one:
+11-30 20:27:07.285 32756   631 E MCA_ModelDelegatorSNAP: [loadModel][Locator.dlc] Error
+11-30 20:27:14.168 32756  1888 E MCA_ModelDelegatorSNAP: [loadModel][Locator.dlc] Error
+11-30 20:27:07.368 32756   642 I MCA_MediaAnalysisManager: DestroyMediaContextAnalyzer called
+# SELinux denials for snap/dlc/mediacontext/vepreload/gallery in the same log:
+#   0
+
+# u1test4 (bridge in /system/app/VideoEditorLite_Dream_N/lib/arm64): the real client still loads in Video Editor (pid 24862)
+11-30 20:43:27.421 24862 25829 I MCA_HumanPetDetector: chipname is SM8550
+11-30 20:43:27.427 24862 25829 I snap_aidl_v6: ServiceProvider constructor
+11-30 20:43:27.471 24862 25829 I snap_aidl_v6: Open called SNAP v2020.09.02 (64-bit)
+11-30 20:43:27.679 24862 25829 E snap_aidl_v6: Open Status NOT OK!
+11-30 20:43:27.679 24862 25829 E MCA_ModelDelegatorSNAP: [loadModel][Locator.dlc] Error
+11-30 20:43:27.679 24862 25829 E MCA_HumanPetDetector: DetectDelegator initialization is failed
+11-30 20:43:27.679 24862 25829 E MCA_MediaAnalysisManager: setMediaPipe is failed
+11-30 20:43:27.679 24862 25829 E ContextAnalyzer: [VE M/M] start failed during initializing the solution
+# and the bridge's own tag (VE_SnapTfl) never appears:
+#   0 lines
+
+# u1test5 (files/appbind binds the bridge in Video Editor's mount namespace only): WORKS on the S918U1, 2026-11-30
+# Video Editor (pid 23549) loads the bridge, not the real client (0 'snap_aidl_v6: ServiceProvider constructor' in it):
+11-30 20:56:09.917 23549 23837 I VE_SnapTfl: Open model='Locator.dlc' mode=1 comp=2 sub=1 nchw=1 outNames=1
+11-30 20:56:09.944 23549 23837 I VE_SnapTfl: TFLite Locator ready: in type=3 dims=[1,300,300,3] outs=4
+11-30 20:56:09.944 23549 23837 I MCA_ModelDelegatorSNAP: [loadModel][Locator.dlc] Success
+11-30 20:56:09.967 23549 23837 I VE_SnapTfl: Open model='Reid.dlc' mode=2 comp=2 sub=1 nchw=1 outNames=2
+11-30 20:56:09.967 23549 23837 I MCA_ModelDelegatorSNAP: [loadModel][Reid.dlc] Success
+# The S23's human detector finds people in the frames, and the engine builds tracking boxes:
+11-30 20:56:10.020 23549 23864 I VE_SnapTfl: Locator frame=0 raw_num=10 kept=9 best=0.699 cls0=0.0
+11-30 20:56:10.022 23549 23865 I VE_SnapTfl: Reid frame=0 bbox=(58,0,240,318)
+11-30 20:56:10.787 23549 23850 I MCA_HumanPetDetector: getAnalyzedTrackingBoxInfo boxes_map id 0
+# In that run: 7 analyses started, 44 Locator and 77 Reid lines logged, 0 'loadModel ... Error', 0 'setMediaPipe is failed', no crash.
+# Outside Video Editor nothing changed: /system/lib64/libsnap_aidl.snap.samsung.so in init's namespace still has the stock MD5
+# (6f2e79a22d814664c20a9557c8b045bc; the bridge is dbb17e4ccfcfaf53aad026c5d2ab0021), and Gallery (pid 21500) loaded the real client.

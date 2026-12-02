@@ -34,7 +34,7 @@
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews fancam  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage
@@ -67,8 +67,8 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # or two while it follows an apply (it used to run a whole probe for the one answer), so it's answered here,
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
-STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews"
+STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps fancam"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews fancam"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -2133,6 +2133,69 @@ audioeraser_bind() {
   log "audioeraser: S24 video editor engine, sound-separation libraries and models on"
 }
 
+# My FanCam (Gallery > video > More > My FanCam, Video Editor > Auto reframe). The S23's own Gallery and Video
+# Editor already have it; they show it when three floating features are set and AI_VERSION >= 20263, and then
+# call Samsung's Media Context Analyzer, which the S23 has only as a stub JNI library (no engine). This adds the
+# S25 Ultra's, unmodified: the JNI library (bound over the stub), the engine with its reframing and highlight
+# libraries, and its five models. The JNI library tries /apex/com.samsung.android.mediacontextanalyzer first and
+# falls back to /system/lib64; the engine opens its AI runtime by name (libsnap_aidl.snap.samsung.so, which the S23
+# has with the same API and lists as public) and its models in /system/etc/mediacontextanalyzer/. The models are
+# compiled for the S25's SM8750 (SNPE 2.33), which the S23's SNAP service can't read (see below). The engine is called from
+# the video editor engine, and the S23's own was built without it: this needs audioeraser's S24 engine.
+MCA_LIBS="libmediacontextanalyzer.so libauto-reframing-arm64-v8a.so libvideo-highlight-arm64-v8a.so"
+MCA_JNI=libcontextanalyzer_jni.media.samsung.so
+MCA_MODELS="Detection.dlc Keyword.dlc Locator.dlc Pose.dlc Reid.dlc"
+MCA_DIR=/system/etc/mediacontextanalyzer
+# The S23's SNAP runtime (v22.11.30) can't read the S25's SNPE 2.33 models: the engine opens libsnap_aidl, the SNAP
+# service answers "Dlc read failure ... error_code=310" for Locator.dlc, and no person is ever found. files/
+# libsnap_aidl-snaptfl.so (src/snaptfl) stands in for that client and runs the S23's own HumanDetector.tflite instead.
+# Only Video Editor, where My FanCam runs, may get it (the camera, Gallery and com.samsung.cmh use the real client),
+# and Video Editor's own library folder doesn't work: the engine resolves the client in the system namespace. So
+# files/appbind (src/appbind) binds it over /system/lib64/libsnap_aidl.snap.samsung.so in Video Editor's mount
+# namespace only, as each Video Editor process starts. Nothing in Video Editor itself uses SNAP.
+SNAPTFL=$D/files/libsnap_aidl-snaptfl.so; SNAP_CLIENT=/system/lib64/libsnap_aidl.snap.samsung.so
+SNAP_MINE=$V/snaptfl/libsnap_aidl.snap.samsung.so; APPBIND=$D/files/appbind
+VE_PKG=com.sec.android.app.vepreload
+appbind_running() { ps -A -o ARGS 2>/dev/null | grep -q "[a]ppbind daemon $VE_PKG"; }
+appbind_stop() { for p in $(ps -A -o PID,ARGS 2>/dev/null | grep "[a]ppbind daemon $VE_PKG" | awk '{print $1}'); do kill "$p" 2>/dev/null; done; }
+fancam_bridge_start() {   # after the framework restart, so it catches the respawned apps
+  [ -f $SNAP_MINE ] || { log "fancam: no person finder staged for Video Editor ($SNAP_MINE is missing)"; return 1; }
+  [ -x $APPBIND ] || chmod 755 $APPBIND 2>/dev/null
+  [ -x $APPBIND ] || { log "fancam: files/appbind missing; no person finder for Video Editor"; return 1; }
+  [ -f $SNAP_CLIENT ] || { log "fancam: this phone has no $SNAP_CLIENT"; return 1; }
+  # Video Editor's uid: appbind binds only in a process with that name AND that uid (any app can take the name)
+  ve_uid=$(pm list packages -U $VE_PKG 2>/dev/null | sed -n "s/^package:$VE_PKG uid:\([0-9]*\).*/\1/p" | head -n 1)
+  [ -n "$ve_uid" ] || { log "fancam: no uid for $VE_PKG; no person finder for Video Editor"; return 1; }
+  appbind_stop
+  am force-stop $VE_PKG   # a running Video Editor may have loaded the real client already
+  setsid $APPBIND daemon $VE_PKG $ve_uid $SNAP_MINE $SNAP_CLIENT </dev/null >>$V/appbind.log 2>&1 &
+  sleep 1
+  if appbind_running; then log "fancam: TFLite person finder on for Video Editor (bound in its own namespace only)"
+  else log "fancam: the person finder for Video Editor didn't start ($(tail -n 1 $V/appbind.log 2>/dev/null))"; return 1; fi
+}
+fancam_stage() {
+  pl_check fancam $MCA_LIBS $MCA_JNI $(for m in $MCA_MODELS; do echo mca/$m; done) || return 1
+  ff_set MMFW_SUPPORT_TARGET_TRACKING TRUE
+  ff_set MMFW_SUPPORT_MEDIA_CONTEXT_ANALYZER TRUE
+  ff_set MMFW_CONFIG_MEDIA_CONTEXT_ANALYZER_CORE NPU
+  # Gallery and Video Editor want AI version 20263; galaxyai sets it (and the C2PA fix that version needs) too
+  ff_set COMMON_CONFIG_AI_VERSION 20263
+  has galaxyai || c2pa_stage
+  for f in $MCA_LIBS; do stage lib64 $PL/fancam/$f; done
+  for m in $MCA_MODELS; do stage ${MCA_DIR#/system/} $PL/fancam/mca/$m; done
+  if [ -f $SNAPTFL ]; then
+    mkdir -p ${SNAP_MINE%/*}; cmp -s $SNAPTFL $SNAP_MINE || cp $SNAPTFL $SNAP_MINE
+    chmod 644 $SNAP_MINE; chcon u:object_r:system_lib_file:s0 $SNAP_MINE
+  else rm -f $SNAP_MINE; log "fancam: files/${SNAPTFL##*/} is missing; the S25 models need a newer SNAP than the S23's, so no one will be found"; fi
+  return 0
+}
+fancam_bind() {
+  bind_file $PL/fancam/$MCA_JNI /system/lib64/$MCA_JNI system_lib_file
+  has galaxyai || c2pa_bind
+  am force-stop $VE_PKG; am force-stop com.sec.android.gallery3d
+  log "fancam: S25 Media Context Analyzer on (experimental); the person finder starts after the framework restart"
+}
+
 # Adaptive Color Tone (Settings > Display). Samsung compiled the S23's Settings to report it as
 # unsupported (SecEADPreferenceController.getAvailabilityStatus() returns 3): patch that byte in a RAM
 # copy of Settings, and add the S24's colour-tone service (com.samsung.android.sead), which drives the
@@ -2318,17 +2381,20 @@ c2pa_stage() {
   stage lib64 $C2PA_ORIG
   c2pa=1
 }
+# binds the shim c2pa_stage prepared (galaxyai, or fancam without galaxyai)
+c2pa_bind() {
+  [ "${c2pa:-0}" = 1 ] && [ -f /system/lib64/${C2PA_ORIG##*/} ] || return 0
+  # a new shim (c2pa_stage): the old one may be bound with the same size, which bind_file would leave on
+  if covered $C2PA && ! cmp -s $C2PA $C2PA_SHIM; then
+    owe "galaxyai: C2PA library"; n=0; while covered $C2PA && [ $n -lt 5 ]; do umount -l $C2PA || break; n=$((n+1)); done
+  fi
+  bind_file $C2PA_SHIM $C2PA system_lib_file
+}
 galaxyai_bind() {
   for p in $GAI_APPS; do n=${p#*/}
     bind_file $PL/galaxyai/$n.apk /system/$p/$n.apk system_file && rm -f /data/system/package_cache/*/$n-16-*
   done
-  if [ "${c2pa:-0}" = 1 ] && [ -f /system/lib64/${C2PA_ORIG##*/} ]; then
-    # a new shim (c2pa_stage): the old one may be bound with the same size, which bind_file would leave on
-    if covered $C2PA && ! cmp -s $C2PA $C2PA_SHIM; then
-      owe "galaxyai: C2PA library"; n=0; while covered $C2PA && [ $n -lt 5 ]; do umount -l $C2PA || break; n=$((n+1)); done
-    fi
-    bind_file $C2PA_SHIM $C2PA system_lib_file
-  fi
+  c2pa_bind
   log "galaxyai: S24 Now Brief (Personal Data Intelligence), Creative Studio and Call Assist on"
 }
 # Settings search: the S24's Settings search app (com.android.settings.intelligence, same signature).
@@ -2610,6 +2676,7 @@ payload_apply() {
   has camerahdr && camerahdr_stage && ran=0
   has hdr2023 && hdr2023_check && { ran=0; h23=1; }
   has audioeraser && audioeraser_stage && { ran=0; ae=1; }
+  has fancam && fancam_stage && { ran=0; fc=1; }
   has colortone && colortone_stage && { ran=0; ct=1; }
   has highlights && { ran=0; nh=1; }
   has galaxyai && galaxyai_stage && { ran=0; gai=1; }
@@ -2617,6 +2684,7 @@ payload_apply() {
   layers_mount
   [ "${h23:-0}" = 1 ] && hdr2023_bind
   [ "${ae:-0}" = 1 ] && audioeraser_bind
+  [ "${fc:-0}" = 1 ] && fancam_bind
   return $ran   # the APKs are bound later, by apk_binds
 }
 # An app whose APK is swapped crashes if it starts before the framework restart: Android still has the
@@ -3713,6 +3781,10 @@ why_not() {
       [ -x /vendor/bin/diag_socket_log ] || { echo "this firmware has no /vendor/bin/diag_socket_log to reach the modem with"; return; }
       [ "$(getprop persist.radio.multisim.config)" = dsds ] || echo "needs a dual-SIM phone in dual standby (DSDS) mode" ;;
     nowbriefnews) pkg_has $NB_PKG || echo "this phone has no Now Brief ($NB_PKG)" ;;
+    fancam)
+      pkg_has com.sec.android.app.vepreload || { echo "this phone has no Samsung Video Editor (com.sec.android.app.vepreload)"; return; }
+      [ -f /system/lib64/libsnap_aidl.snap.samsung.so ] || { echo "this phone has no /system/lib64/libsnap_aidl.snap.samsung.so (Samsung's AI runtime) for the engine to use"; return; }
+      ff_ok || echo "this firmware's $FF can't be edited" ;;
     callscreen)
       [ "${lcv:-0}" -ge 400000000 ] 2>/dev/null || cs_room ||
         echo "needs about 7 GB free on the phone for its 3.1 GB download" ;;
@@ -3799,6 +3871,7 @@ is_on() {
     settingssearch) bound /system/$SSI/SecSettingsIntelligence.apk ;;
     callscreen) [ "$(lc_installed)" -ge 400000000 ] 2>/dev/null ;;
     nowbriefnews) sn_ok ;;
+    fancam) appbind_running && [ -f $MCA_DIR/Locator.dlc ] && bound /system/lib64/$MCA_JNI && grep -q '<SEC_FLOATING_FEATURE_MMFW_SUPPORT_TARGET_TRACKING>TRUE<' $FF 2>/dev/null ;;
     vulkan) [ "$(getprop debug.hwui.renderer)" = skiavk ] ;;
     camerahdr) grep -q 'mfhdr.arcsoft.v4' $FF 2>/dev/null && [ -f /system/lib64/liblow_light_hdr.arcsoft.so ] ;;
     audioeraser) [ -f /system/etc/fastScanner.tflite ] ;;
@@ -3829,6 +3902,7 @@ dead_daemons() {
   dd_picks=" $(migrate_choices "$(cat $V/choices 2>/dev/null)") "; dd_o=""
   dd_miss() { case "$dd_ps" in *"$1"*) ;; *) dd_o="$dd_o${dd_o:+,}\"$2\"" ;; esac; }
   case "$dd_picks" in *" hideksu "*) hideksu_on && dd_miss "hidemnt daemon" hidemnt ;; esac
+  case "$dd_picks" in *" fancam "*) [ -f $MCA_DIR/Locator.dlc ] && dd_miss "appbind daemon" appbind ;; esac
   case "$dd_picks" in *" airdrop "*) is_on airdrop && for dd_n in loop guard moseyheal; do dd_miss "tweaks.sh $dd_n" $dd_n; done ;; esac
   [ -d $REC_LOCK ] && ! rec_off && dd_miss "tweaks.sh recorder" recorder
   printf '%s' "$dd_o"
@@ -3889,6 +3963,7 @@ apply)
   picks=$pk_ok; TWEAKS=" $picks "
   echo "$picks" > $V/choices; sync
   has wifi7 && ! has airdrop && fail "wifi7 needs airdrop (the S24 Wi-Fi driver)"
+  has fancam && ! has audioeraser && fail "fancam needs audioeraser (the S24 video editor engine)"
   phone_facts; keep=""
   log "module $(mod_ver) on $model $build ($csc), Android $(getprop ro.build.version.release), kernel $KREL"
   for x in $picks; do
@@ -3899,6 +3974,11 @@ apply)
     keep=$(echo "$keep" | sed 's/ wifi7//g; s/^wifi7 //; s/^wifi7$//')
     TWEAKS=" $keep "
     log "wifi7: skipped: needs airdrop (the S24 Wi-Fi driver)"
+  fi
+  if has fancam && ! has audioeraser; then
+    keep=$(echo " $keep " | sed 's/ fancam / /g; s/^ *//; s/ *$//')
+    TWEAKS=" $keep "
+    log "fancam: skipped: needs audioeraser (the S24 video editor engine)"
   fi
   # what an apply doesn't undo (binds, kernel modules, properties) stays until a reboot: say so
   for x in $STAYS_TILL_REBOOT; do
@@ -4061,6 +4141,8 @@ $CF_PROFPS"
   fi
   # SystemUI restarts with the patched copy; it's marked live (and kept) only once it has stayed up (cw_settle)
   [ $cw_restart = 1 ] && { [ $restart = 1 ] || sysui_restart; { has chargewatts || has wifi7icon; } && cw_check=1; }
+  if has fancam && is_on audioeraser; then fancam_bridge_start
+  elif appbind_running; then appbind_stop; log "fancam: Video Editor's person finder stopped (not picked)"; fi
   if has hideksu; then hidemnt_start                                   # after the restart, so it catches the respawned apps
   elif hidemnt_running; then hidemnt_stop; log "hideksu: app mount-hiding stopped (not picked)"; fi
   has hotspot6g && hotspot6g_post
@@ -4357,6 +4439,8 @@ cleanup)
   dk=0; for d in loop moseyheal recorder; do running $d && dk=1; done
   daemon_kill loop moseyheal recorder; pkill mosey_server
   [ $dk = 1 ] && say "helper daemons stopped (AirDrop's Mosey daemon and watcher, the log recorder)"
+  # fancam's binder works from the folder deleted below; the binds it made stay in Video Editor until it restarts
+  appbind_running && { appbind_stop; say "fancam: Video Editor's person finder stopped"; }
   rm -f /dev/s23tweaks_efstool
   rm -f /data/adb/service.d/s23tweaks.sh
   cd /; rm -rf $V
