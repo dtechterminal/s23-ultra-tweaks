@@ -2159,7 +2159,7 @@ VE_PKG=com.sec.android.app.vepreload
 appbind_running() { ps -A -o ARGS 2>/dev/null | grep -q "[a]ppbind daemon $VE_PKG"; }
 appbind_stop() { for p in $(ps -A -o PID,ARGS 2>/dev/null | grep "[a]ppbind daemon $VE_PKG" | awk '{print $1}'); do kill "$p" 2>/dev/null; done; }
 fancam_bridge_start() {   # after the framework restart, so it catches the respawned apps
-  [ -f $SNAP_MINE ] || return 1
+  [ -f $SNAP_MINE ] || { log "fancam: no person finder staged for Video Editor ($SNAP_MINE is missing)"; return 1; }
   [ -x $APPBIND ] || chmod 755 $APPBIND 2>/dev/null
   [ -x $APPBIND ] || { log "fancam: files/appbind missing; no person finder for Video Editor"; return 1; }
   [ -f $SNAP_CLIENT ] || { log "fancam: this phone has no $SNAP_CLIENT"; return 1; }
