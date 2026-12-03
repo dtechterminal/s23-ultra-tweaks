@@ -288,18 +288,25 @@ bound() {
 # probe and status only look, and ask the same things over and over: is this path mounted, is that package
 # installed (a dozen pm and dumpsys calls a probe), do the two files the camera and flag tweaks edit end the way an
 # edit needs (13 greps). snap_take reads the mount table and the package list once and looks at the two files
-# once; bound, mounted, pkg_has, pkg_at, pkg_code, cf_ok and ff_ok then answer from that. Only probe and status
-# call it. An apply never does: it mounts and installs as it goes, so each of its questions is asked afresh (its
-# closing "on:" round has to see the Language Core it installed a minute earlier).
+# once; bound, mounted, pkg_has, pkg_at, pkg_code, cf_ok and ff_ok then answer from that. probe and status call it,
+# and an apply only for its closing "on:" round, once every step is through: it mounts and installs as it goes, so
+# each of its steps asks afresh (that round has to see the Language Core it installed a minute earlier, so the
+# snapshot is taken right before it).
 # The package list is "package:<apk>=<name> versionCode:<number>" lines for user 0, the user "pm path" answers
 # for. A list that doesn't look like that (another pm, or it failed) is dropped, and every question is asked on
 # its own, as before. The variables are cleared here so nothing in the caller's environment can stand in for them.
 MNT=""; PKGS=""; CF_OK=""; FF_OK=""; NL='
 '
-snap_take() {
-  MNT=$(cat /proc/mounts 2>/dev/null)
+# pkgs_take reads just the package list. An apply takes it for the checks before its first step (phone_facts, why_not:
+# about ten pm and dumpsys calls, each an app_process start, 0.2 to 1 s apiece while the phone is busy) and drops it
+# right after them.
+pkgs_take() {
   PKGS=$(pm list packages -f --show-versioncode --user 0 2>/dev/null)
   case "$PKGS" in *"=android versionCode:"[0-9]*) ;; *) PKGS="" ;; esac
+}
+snap_take() {
+  MNT=$(cat /proc/mounts 2>/dev/null)
+  pkgs_take
   CF_OK=""; FF_OK=""
   if cf_ok; then CF_OK=1; else CF_OK=0; fi
   if ff_ok; then FF_OK=1; else FF_OK=0; fi
@@ -397,7 +404,16 @@ migrate_choices() {
 # stock file's modification time). A file changed less than 2 s before it's hashed is not remembered: its
 # times, in whole seconds, couldn't tell a second quick rewrite apart. If stat can't give the five numbers,
 # every call hashes, as before.
+# A file on one of the phone's own filesystems (erofs /system and /vendor, f2fs or ext4 /data) is also remembered
+# across reboots, in $MD5_KEEP, under the firmware's fingerprint, its path and the same five numbers: the apply at
+# boot hashed every stock APK and jar and every patched copy again, some 600 MB while the phone is at its busiest.
+# The fingerprint changes with every firmware update (whose files on erofs all carry one fixed time), and on /data
+# a rewrite changes the change time, which nothing can set back. Never a file on tmpfs or an overlay (their device
+# and inode numbers are handed out afresh at every boot), nor one in /proc. The file keeps its newest 100 lines
+# once it passes 200.
 MD5_CACHE=/dev/s23tweaks_md5
+MD5_KEEP=$V/md5.keep
+md5_fs() { case "$(stat -L -f -c %t "$1" 2>/dev/null)" in e0f5e1e2|ef53|f2f52010) return 0 ;; esac; return 1; }
 md5() {
   md5_k=$(stat -L -c '%d.%i.%s.%Y.%Z' "$1" 2>/dev/null)
   case "$md5_k" in ''|*[!0-9.]*|.*|*..*|*.) md5_k="" ;; esac
@@ -408,10 +424,24 @@ md5() {
     done < $MD5_CACHE
   fi
   [ -n "$md5_v" ] && { echo "$md5_v"; return 0; }
+  md5_p=""   # its key in $MD5_KEEP, when it may be kept there
+  if [ -n "$md5_k" ]; then
+    case "$1" in /proc/*|*[!A-Za-z0-9._/+-]*) ;; /*) md5_fs "$1" && md5_p=$(getprop ro.build.fingerprint) &&
+      case "$md5_p" in ''|*[!A-Za-z0-9._/:+-]*) md5_p="" ;; *) md5_p="$md5_p|$1|$md5_k" ;; esac ;; esac
+  fi
+  if [ -n "$md5_p" ] && [ -f $MD5_KEEP ]; then
+    md5_v=$(awk -v k="$md5_p" '$1 == k && $2 ~ /^[0-9a-f]+$/ && length($2) == 32 { print $2; exit }' $MD5_KEEP 2>/dev/null)
+    [ -n "$md5_v" ] && { { echo "$md5_k $md5_v" >> $MD5_CACHE; } 2>/dev/null; echo "$md5_v"; return 0; }
+  fi
   md5_t=$(date +%s)   # taken before the hash, which can take seconds
   md5_v=$(md5sum "$1" 2>/dev/null | cut -d' ' -f1)
-  [ -n "$md5_k" ] && [ ${#md5_v} = 32 ] && [ $((md5_t - ${md5_k##*.})) -ge 2 ] &&
+  if [ -n "$md5_k" ] && [ ${#md5_v} = 32 ] && [ $((md5_t - ${md5_k##*.})) -ge 2 ]; then
     { echo "$md5_k $md5_v" >> $MD5_CACHE; } 2>/dev/null
+    if [ -n "$md5_p" ]; then
+      { echo "$md5_p $md5_v" >> $MD5_KEEP
+        [ "$(grep -c '' $MD5_KEEP)" -le 200 ] || { tail -n 100 $MD5_KEEP > $MD5_KEEP.t && mv -f $MD5_KEEP.t $MD5_KEEP; }; } 2>/dev/null
+    fi
+  fi
   echo "$md5_v"
 }
 # set_meta FILE MODE LABEL: chmod and chcon, each only when it differs. A patched APK kept on storage and
@@ -844,9 +874,11 @@ airdrop_post() {
   # pick up manifest_mosey.xml (IMoseyService/default). Never restart servicemanager itself: Android
   # then reboots with "checkpoint_commit_failed".
   touch /apex/apex-info-list.xml
-  running loop || (exec setsid sh $D/tweaks.sh loop </dev/null >/dev/null 2>&1) &
-  running guard || (exec setsid sh $D/tweaks.sh guard </dev/null >/dev/null 2>&1) &
-  running moseyheal || (exec setsid sh $D/tweaks.sh moseyheal </dev/null >/dev/null 2>&1) &
+  # "running X || (...) &" put the whole list in the background: a copy of this shell (named "tweaks.sh apply
+  # <picks>" in ps) stayed behind waiting on each daemon for the rest of the boot. Only the daemon goes now.
+  for dn in loop guard moseyheal; do
+    running $dn || { (exec setsid sh $D/tweaks.sh $dn </dev/null >/dev/null 2>&1) & }
+  done
   n=20; until service check com.google.android.moseyservice.IMoseyService/default | grep -q found; do
     n=$((n-1)); [ $n = 0 ] && fail "IMoseyService did not register"; sleep 1; done
   log "airdrop: mosey_server running"
@@ -3184,8 +3216,24 @@ hks_row() { m=$(md5 $KSUJAR); echo "$HIDEKSU_JARS" | awk -v m="$m" '$1 == m || $
 # build would: compiler filter speed-profile, Samsung's profile for services.jar (its methods carried over by
 # name: the profile is keyed to the stock dex), and the class loader context in the stock odex. ART still checks
 # them against the jar and the boot classpath at load and falls back to the jar alone if they don't match.
-# Runs on the little cores at the lowest priority; a few seconds. $KSUJAR must be the stock jar here.
+# Runs on the little cores at the lowest priority; a few seconds when idle. $KSUJAR must be the stock jar here.
+# The odex and vdex are kept on storage ($HKS_OAT_KEEP) and reused while nothing they're made from has changed: the
+# firmware, the patched jar, the stock jar, its profile and odex (class loader context), the boot class path, the ART
+# module and the boot image odrefresh made for it, and HKS_OAT_V. They used to be made again at every boot, which
+# took 47 s of the boot apply's 3 minutes on the S918W (load ~40 then; 4 s idle). ART checks them against the jar
+# and the boot image at load whichever apply made them, and hks_oat_check drops a kept copy the framework didn't
+# load, so the next apply makes it again. Bump HKS_OAT_V when the profman or dex2oat command below changes.
 KSUOAT=/system/framework/oat/arm64
+HKS_OAT_KEEP=$V/oat; HKS_OAT_V=1
+hks_oat_key() {   # what the kept copy was made from; needs ho_clc, ho_bcp (the jar is the download hideksu_apply copied)
+  echo "v$HKS_OAT_V $(getprop ro.build.fingerprint)"
+  echo "jar $(md5 $PL/hideksu/services.jar) stock $(md5 $KSUJAR) prof $(md5 $KSUJAR.prof) odex $(md5 $KSUOAT/services.odex)"
+  echo "clc $ho_clc"; echo "bcp $ho_bcp"
+  # the active ART module (its modulePath is a dm device numbered anew at each boot, so only these two)
+  echo "art $(grep -o '<apex-info [^>]*>' /apex/apex-info-list.xml 2>/dev/null | grep 'moduleName="com.android.art"' | grep 'isActive="true"' |
+    grep -oE 'versionCode="[0-9]*"|lastUpdateMillis="[0-9]*"' | tr '\n' ' ')"
+  stat -c 'boot %n %s %Y' /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot* 2>/dev/null
+}
 hks_oat() {
   A=/apex/com.android.art/bin
   [ -x $A/dex2oat64 ] && [ -x $A/profman ] && [ -f $KSUOAT/services.odex ] && [ -f $KSUJAR.prof ] ||
@@ -3193,6 +3241,15 @@ hks_oat() {
   ho_clc=$(grep -a -o -m 1 'PCL\[[^]]*\]' $KSUOAT/services.odex | head -n 1 | sed 's/\*[0-9]*//g')
   ho_bcp=${BOOTCLASSPATH:-$(tr '\0' '\n' < /proc/$(pidof zygote64 | cut -d' ' -f1)/environ 2>/dev/null | sed -n 's/^BOOTCLASSPATH=//p')}
   [ -n "$ho_clc" ] && [ -n "$ho_bcp" ] || { log "hideksu: warning: couldn't read the stock odex's class path; the framework runs the patched jar without compiled code"; return 1; }
+  ho_key=$(hks_oat_key)
+  if [ -s $HKS_OAT_KEEP/services.odex ] && [ -s $HKS_OAT_KEEP/services.vdex ] && [ "$(cat $HKS_OAT_KEEP/key 2>/dev/null)" = "$ho_key" ] &&
+     cp $HKS_OAT_KEEP/services.odex $HKS_OAT_KEEP/services.vdex $T/ &&
+     chmod 644 $T/services.odex $T/services.vdex && chcon u:object_r:system_file:s0 $T/services.odex $T/services.vdex; then
+    log "hideksu: compiled code for the patched jar reused (made at an earlier apply from the same jar, firmware and ART)"
+    return 0
+  fi
+  rm -f $T/services.odex $T/services.vdex
+  log "hideksu: compiling the patched jar for the framework (once per firmware, ART or patch update; up to a minute while the phone is busy)"
   $A/profman --profile-file=$KSUJAR.prof --apk=$KSUJAR --dex-location=$KSUJAR --dump-classes-and-methods > $T/prof.txt 2>/dev/null &&
   $A/profman --create-profile-from=$T/prof.txt --apk=$T/services.jar --dex-location=$KSUJAR --reference-profile-file=$T/services.prof 2>/dev/null &&
   nice -n 19 $A/dex2oat64 --dex-file=$T/services.jar --dex-location=$KSUJAR --oat-file=$T/services.odex --output-vdex=$T/services.vdex \
@@ -3203,9 +3260,25 @@ hks_oat() {
   [ -s $T/services.odex ] && [ -s $T/services.vdex ] &&
   chmod 644 $T/services.odex $T/services.vdex && chcon u:object_r:system_file:s0 $T/services.odex $T/services.vdex
   ho_rc=$?; rm -f $T/prof.txt $T/services.prof
-  [ $ho_rc = 0 ] && log "hideksu: compiled code made for the patched jar" ||
-    log "hideksu: warning: compiling the patched jar failed; the framework runs it without compiled code"
+  if [ $ho_rc = 0 ]; then
+    log "hideksu: compiled code made for the patched jar"
+    # kept for the next boot: a whole new copy goes in place of the old one, or none is kept
+    rm -rf $HKS_OAT_KEEP.new; mkdir -p $HKS_OAT_KEEP.new &&
+      cp $T/services.odex $T/services.vdex $HKS_OAT_KEEP.new/ && echo "$ho_key" > $HKS_OAT_KEEP.new/key &&
+      rm -rf $HKS_OAT_KEEP && mv $HKS_OAT_KEEP.new $HKS_OAT_KEEP || rm -rf $HKS_OAT_KEEP.new
+  else log "hideksu: warning: compiling the patched jar failed; the framework runs it without compiled code"; fi
   return $ho_rc
+}
+# hks_oat_check, after the framework restart: system_server maps the odex it loaded. When it hasn't mapped ours, ART
+# turned it down (something the key doesn't cover changed) and runs the jar without it: the kept copy goes, and the
+# next apply makes a new one.
+hks_oat_check() {
+  [ -f /dev/s23tweaks_svc/services.odex ] && bound $KSUOAT/services.odex || return 0
+  hc_i=$(stat -c %i /dev/s23tweaks_svc/services.odex 2>/dev/null); hc_p=$(pidof system_server)
+  [ -n "$hc_i" ] && [ -n "$hc_p" ] || return 0
+  awk -v i="$hc_i" '$5 == i && $6 ~ /services\.odex$/ { f = 1 } END { exit !f }' /proc/$hc_p/maps 2>/dev/null && return 0
+  rm -rf $HKS_OAT_KEEP
+  log "hideksu: warning: the framework didn't load the compiled code for the patched jar, so it runs the jar without it; the next apply makes it again"
 }
 hideksu_apply() {
   [ -f $PL/hideksu/services.jar ] || { log "hideksu: payload missing; skipped"; return 1; }
@@ -3226,6 +3299,7 @@ hideksu_apply() {
       { bound $KSUOAT/services.odex && umount $KSUOAT/services.odex; log "hideksu: warning: couldn't bind the compiled code; the framework runs the jar without it"; }
   fi
   pidof system_server > $T/ss_at_bind   # hideksu_on: a system_server started after this loaded the jar
+  HKS_BOUND=1   # for hks_oat_check after the restart
   log "hideksu: patched services.jar bound; the KernelSU manager is hidden from apps after the restart"
 }
 # On = the system_server that's running mapped OUR bound jar (its inode), not the stock one. Before a
@@ -3594,6 +3668,15 @@ d5g_sim_wait() {
   done
   return 1
 }
+# d5g_settled: every SIM slot is in a state it stays in (loaded, empty, locked or failed: not READY, NOT_READY or
+# UNKNOWN, which come before LOADED), and the phone is on a network whose code d5g_mccs can read
+d5g_settled() {
+  for d5g_x in $(getprop gsm.sim.state | tr ',' ' '); do
+    case "$d5g_x" in LOADED|ABSENT|PIN_REQUIRED|PUK_REQUIRED|NETWORK_LOCKED|PERM_DISABLED|CARD_IO_ERROR|CARD_RESTRICTED) ;; *) return 1 ;; esac
+  done
+  case "$(getprop gsm.sim.state)" in ''|,*|*,|*,,*) return 1 ;; esac   # an empty field is a slot still starting
+  getprop gsm.operator.numeric | grep -qE '(^|,)[0-9]{5,6}(,|$)'
+}
 # d5g_same: every country the SIMs report now is in the list the modem had at the last apply ($D5G/applied), so a
 # quick apply needn't read the modem's file again. Not when the SIMs report none yet: the full step waits for them.
 d5g_same() {
@@ -3603,7 +3686,9 @@ d5g_same() {
 dual5g_apply() {
   mkdir -p $R $D5G
   d5g_sim_wait || { log "dual5g: skipped: $d5g_why"; return 1; }
-  sleep 3; mccs=$(d5g_mccs)
+  # 3 s for the other SIM and the network codes to come in after a SIM has just loaded; not when every slot has long
+  # settled and a network code is there (the apply at boot gets here minutes after the SIMs loaded)
+  d5g_settled || sleep 3; mccs=$(d5g_mccs)
   [ -n "$mccs" ] || { log "dual5g: skipped: the SIMs report no network code yet (try again later)"; return 1; }
   $EFST get $D5G_F $R/d5g_live.xml 2>>$L || { log "dual5g: can't read $D5G_F from the modem"; return 1; }
   [ "$(d5g_line $R/d5g_live.xml | wc -l)" = 1 ] || { log "dual5g: skipped: this modem has no single msim_plmns list in $D5G_F"; return 1; }
@@ -3932,11 +4017,13 @@ apply)
   picks=$pk_ok; TWEAKS=" $picks "
   echo "$picks" > $V/choices; sync
   has wifi7 && ! has airdrop && fail "wifi7 needs airdrop (the S24 Wi-Fi driver)"
+  pkgs_take   # one package list for phone_facts and why_not (see pkgs_take); dropped below, before the first step
   phone_facts; real_ident; keep=""
   log "module $(mod_ver) on $rmodel $build ($rcsc), Android $(getprop ro.build.version.release), kernel $KREL"
   for x in $picks; do
     w=$(why_not $x); if [ -n "$w" ]; then log "$x: skipped: $w"; else keep="$keep $x"; fi
   done
+  PKGS=""
   TWEAKS=" $keep "
   if has wifi7 && ! has airdrop; then
     keep=$(echo "$keep" | sed 's/ wifi7//g; s/^wifi7 //; s/^wifi7$//')
@@ -4108,6 +4195,7 @@ $CF_PROFPS"
   [ $cw_restart = 1 ] && { [ $restart = 1 ] || sysui_restart; { has chargewatts || has wifi7icon; } && cw_check=1; }
   if has hideksu; then hidemnt_start                                   # after the restart, so it catches the respawned apps
   elif hidemnt_running; then hidemnt_stop; log "hideksu: app mount-hiding stopped (not picked)"; fi
+  [ "${HKS_BOUND:-0}" = 1 ] && [ $restart = 1 ] && hks_oat_check   # did the framework load the compiled code
   has hotspot6g && hotspot6g_post
   has camextras && directorsview_pref
   if has wideflash; then wideflash_pref
@@ -4138,6 +4226,7 @@ $CF_PROFPS"
   # live once SystemUI has kept one pid for 10 s. Checked here, at the end (without airdrop), so those seconds
   # mostly passed while the rest of the apply ran.
   cw_settle
+  snap_take   # every step is through: the mounts and the packages once, for the round below
   on=""; off=""; for x in $picks; do if is_on $x; then on="$on $x"; else off="$off $x"; fi; done
   log "on:${on:- none}"
   [ -n "$off" ] && log "not on:$off (the reason is in the lines above)"
