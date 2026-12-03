@@ -2766,10 +2766,12 @@ india_identity() {
     log "india: device already reported as $IN_MODEL / INS, country IN"; return 0
   fi
   owe "india: device identity"; : > $RIL_OWED
+  # keep the real identity (the first time this boot only: later it reads india's own values), for real_ident
+  [ "$(getprop ro.product.model)" = $IN_MODEL ] || printf 'model=%s\ncsc=%s\n' "$(getprop ro.product.model)" "$(getprop ro.csc.sales_code)" > $V/india_identity
   for p in $IN_MODEL_PROPS; do [ -n "$(getprop $p)" ] && $RP $p $IN_MODEL; done
   for p in $IN_SALES_PROPS; do [ -n "$(getprop $p)" ] && $RP $p INS; done
   $RP ro.csc.countryiso_code IN
-  touch $V/india_identity
+  [ -s $V/india_identity ] || touch $V/india_identity
   for a in com.samsung.android.spay com.samsung.android.spayfw; do am force-stop $a 2>/dev/null; done
   log "india: device reported as $IN_MODEL / INS, country IN (Samsung Wallet India + 6 GHz hotspot)"
   log "india: if Samsung Wallet still says 'not supported', clear its storage (Settings > Apps > Samsung Wallet > Storage > Clear data) and reopen it"
@@ -3663,6 +3665,19 @@ phone_facts() {
   gms=$(gms_code)
   lcv=$(lc_installed)
 }
+# real_ident: rmodel/rcsc = the phone's own model and sales code, for what the module page and status show. While
+# india's identity is on, ro.product.model and ro.csc.sales_code read SM-S918B / INS (resetprop), so they come
+# from what india_identity kept, or else from properties it never changes: the carrier config version
+# (SAOMC_SM-S918W_OYV_XAC_17_0003) and the carrier folder in mdc.system.path. Callers run phone_facts first.
+real_ident() {
+  rmodel=$model; rcsc=$csc
+  [ -e $V/india_identity ] && [ "$model" = $IN_MODEL ] || return 0
+  ri_m=$(sed -n 's/^model=//p' $V/india_identity 2>/dev/null); ri_c=$(sed -n 's/^csc=//p' $V/india_identity 2>/dev/null)
+  [ -n "$ri_m" ] && [ "$ri_m" != $IN_MODEL ] || ri_m=$(getprop mdc.omc.config_version | sed -n 's/^SAOMC_\(SM-[A-Z0-9]*\)_.*/\1/p')
+  [ -n "$ri_c" ] && [ "$ri_c" != INS ] || ri_c=$(getprop mdc.system.path | sed -n 's|.*/carriers/\([A-Z0-9]*\)/.*|\1|p')
+  [ -n "$ri_m" ] && rmodel=$ri_m; [ -n "$ri_c" ] && rcsc=$ri_c
+  return 0
+}
 # gms_code: Play services' versionCode. From the package list snap_take read (probe, status); otherwise one
 # "pm list" line, the name matched whole (the filter also lists com.google.android.gms.* packages). It used to
 # be a full "dumpsys package" (thousands of lines) for this one number; that stays as the fallback when pm
@@ -3917,8 +3932,8 @@ apply)
   picks=$pk_ok; TWEAKS=" $picks "
   echo "$picks" > $V/choices; sync
   has wifi7 && ! has airdrop && fail "wifi7 needs airdrop (the S24 Wi-Fi driver)"
-  phone_facts; keep=""
-  log "module $(mod_ver) on $model $build ($csc), Android $(getprop ro.build.version.release), kernel $KREL"
+  phone_facts; real_ident; keep=""
+  log "module $(mod_ver) on $rmodel $build ($rcsc), Android $(getprop ro.build.version.release), kernel $KREL"
   for x in $picks; do
     w=$(why_not $x); if [ -n "$w" ]; then log "$x: skipped: $w"; else keep="$keep $x"; fi
   done
@@ -4148,11 +4163,11 @@ probe)
   # from those. One subshell a tweak (why_not's answer) where there were four; is_on runs in this shell, so the
   # loop's own names (pj_*) are ones no function uses.
   snap_take
-  phone_facts; kern=$KREL; android=$(getprop ro.build.version.release)
+  phone_facts; real_ident; kern=$KREL; android=$(getprop ro.build.version.release)
   ver=$( [ $MODULE = 1 ] && grep -m1 '^version=' $D/module.prop | cut -d= -f2 || echo script)
   sim=$(getprop gsm.sim.operator.numeric | cut -d, -f1)   # MCC+MNC of the first SIM; 404/405/406 = India
   printf '{"version":"%s","module":%s,"phone":{"model":"%s","firmware":"%s","csc":"%s","android":"%s","kernel":"%s","gms":%s,"sim":"%s"},' \
-    "$ver" "$( [ $MODULE = 1 ] && echo true || echo false)" "$model" "$build" "$csc" "$android" "$kern" "${gms:-0}" "$sim"
+    "$ver" "$( [ $MODULE = 1 ] && echo true || echo false)" "$rmodel" "$build" "$rcsc" "$android" "$kern" "${gms:-0}" "$sim"
   # "dead": the helper daemons that should be running and aren't (dead_daemons), for "a helper isn't running"
   printf '"picked":"%s","autostart":%s,"applying":%s,"dead":[%s],"tweaks":[' "$(migrate_choices "$(cat $V/choices 2>/dev/null)")" \
     "$( [ -f $V/autostart ] && echo true || echo false)" "$( lock_alive && echo true || echo false)" "$(dead_daemons)"
@@ -4452,7 +4467,7 @@ report)
   # addresses, MAC addresses and long numbers (IMEI). Saved in Download; prints its path, and only its path.
   # When the file couldn't be written it prints nothing there and exits 1.
   to_root_cgroup   # the recorder started below must not stay in the manager app's group (frozen or ended with it)
-  phone_facts; mkdir -p /sdcard/Download
+  phone_facts; real_ident; mkdir -p /sdcard/Download
   out=/sdcard/Download/s23-ultra-tweaks-report-$(date +%Y%m%d-%H%M%S).txt
   ver() { dumpsys package $1 2>/dev/null | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2; }
   sec() { printf '\n===== %s =====\n' "$1"; }
@@ -4461,7 +4476,7 @@ report)
     echo "s23-ultra-tweaks report, $(date '+%Y-%m-%d %H:%M:%S %z')"
     echo "module $(mod_ver)"
     sec phone
-    echo "model $model, firmware $build, CSC $csc, Android $(getprop ro.build.version.release) (One UI $(o=$(getprop ro.build.version.oneui); echo $((o / 10000)).$((o / 100 % 100)))), patch $(getprop ro.build.version.security_patch)"
+    echo "model $rmodel, firmware $build, CSC $rcsc, Android $(getprop ro.build.version.release) (One UI $(o=$(getprop ro.build.version.oneui); echo $((o / 10000)).$((o / 100 % 100)))), patch $(getprop ro.build.version.security_patch)"
     echo "kernel $(uname -r)"
     echo "root: $(/data/adb/ksud -V 2>/dev/null || echo "no KernelSU ksud"), SELinux $(getenforce)"
     echo "apps: Play services $(ver com.google.android.gms) ($gms), Camera $(ver com.sec.android.app.camera), Settings $(ver com.android.settings), Quick Share $(ver com.samsung.android.app.sharelive)"
