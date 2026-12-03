@@ -30,11 +30,12 @@
 #   loop | guard      (internal) keep mosey_server running / reboot cleanly on a Wi-Fi firmware crash
 #   moseyheal         (internal) restart Mosey when its AirDrop network outlives mosey0
 #   recorder          (internal) keep the recent Android and kernel log for the next report
+#   hotspotie         (internal) add Apple's Personal Hotspot element to the hotspot's beacons (applehotspot)
 # Tweaks: airdrop battery features callrec india hotspot6g wifi7 display logvideo vulkan
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage
@@ -69,7 +70,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -3253,6 +3254,47 @@ hotspot6g_post() {
   else h6_key > $H6_NO; log "hotspot6g: this firmware didn't take Samsung's 6 GHz override; 6 GHz not offered"; fi
 }
 
+# ---------- applehotspot: Macs and iPhones see the hotspot as a Personal Hotspot ----------
+# macOS (checked on 27.2.1) decides a Wi-Fi network is an iPhone's Personal Hotspot from one vendor element in its
+# beacons and probe responses, Apple's iOS element: OUI 00:17:F2, type 6. IO80211.framework's
+# Apple80211ParseAppleiOSIE puts it in the scan record as IOS_IE (records of id, version 1, length: 1 = feature flags,
+# bit 0 "no Wake on Wireless"; 2 = Bluetooth MAC; 4 = NAN PH info; no battery or signal, those come over Bluetooth
+# with Instant Hotspot). CoreWiFi's isPersonalHotspot is just "has IOS_IE"; -[CWFScanResult isMetered] is
+# isPersonalHotspot (or CarPlay, or a chargeable Passpoint/captive network), and configd's KernelEventMonitor marks
+# Wi-Fi expensive (SIOCSIFEXPENSIVE, then Low Data Mode where supported) when the current network isMetered. The
+# element below is the one hostapd users add (one feature record, flags 01 00 00).
+# Samsung's hostapd (vendor/bin/hw/hostapd, ISehHostapd) writes vendor_elements= into hostapd_<iface>.conf from the
+# property vendor.wifiap.vendorie, over whatever the framework sent (SoftApConfiguration's vendor elements are
+# dropped), and SemSoftApConfiguration.setSoftApConfiguration sets that property at every hotspot start: Samsung's
+# own element (OUI 00:16:32) and Microsoft's network cost element, which Windows reads as metered. So the element can't
+# be set once: a helper (the "hotspotie" daemon) waits on the property (resetprop -w, no polling) and adds the Apple
+# element each time Samsung rewrites it, before hostapd reads it. RAM only: a reboot stops it until the apply at boot.
+AH_PROP=vendor.wifiap.vendorie
+AH_IE=DD0A0017F206010103010000
+AH_HOSTAPD=/vendor/bin/hw/hostapd
+ah_on() { running hotspotie; }
+ah_live() { grep -qs "^vendor_elements=.*$AH_IE" /data/vendor/wifi/hostapd/hostapd_*.conf && pidof hostapd >/dev/null; }
+ah_add() {   # add the element to Samsung's value; nothing to add to before Samsung has set it in this boot
+  ah_v=$($RP $AH_PROP 2>/dev/null)
+  case "$ah_v" in ""|*$AH_IE*) return 0 ;; esac
+  $RP $AH_PROP "$ah_v$AH_IE"
+}
+applehotspot_apply() {
+  RP=/data/adb/ksu/bin/resetprop
+  ah_on || { (exec setsid sh $D/tweaks.sh hotspotie </dev/null >/dev/null 2>&1) & }
+  n=10; until ah_on; do n=$((n-1)); [ $n = 0 ] && { log "applehotspot: the helper didn't start"; return 1; }; sleep 0.5; done
+  if ah_live; then log "applehotspot: on; the hotspot sends Apple's Personal Hotspot element"
+  elif pidof hostapd >/dev/null; then log "applehotspot: on; turn Mobile Hotspot off and on once: the running hotspot started without the element"
+  else log "applehotspot: on; Macs and iPhones see the hotspot as a Personal Hotspot from its next start"; fi
+}
+ah_off() {   # stop the helper and take the element off the property; 0 if the helper was running
+  ah_on || return 1
+  daemon_kill hotspotie
+  RP=/data/adb/ksu/bin/resetprop; ah_v=$($RP $AH_PROP 2>/dev/null)
+  case "$ah_v" in *$AH_IE*) $RP $AH_PROP "$(printf '%s' "$ah_v" | sed "s/$AH_IE//g")" ;; esac
+  return 0
+}
+
 # display: Always On Display auto brightness. The AOD app (BrightnessManager) builds its brightness curve
 # from two framework tables, config_autoBrightnessLevels_doze (lux) and config_autoBrightnessDisplayValuesNits_doze
 # (nits). The S23 ships both empty, so every light reading logs "getBrightnessValues not matched!" and the
@@ -3828,6 +3870,9 @@ why_not() {
     colortone)
       [ -n "$(ead_row)" ] || echo "needs firmware $(ead_builds) (it patches that build's Settings app; this phone runs $build)" ;;
     hotspot6g) [ -x /data/adb/ksu/bin/resetprop ] || echo "needs KernelSU's resetprop" ;;
+    applehotspot)
+      [ -x /data/adb/ksu/bin/resetprop ] || { echo "needs KernelSU's resetprop"; return; }
+      grep -q "$AH_PROP" $AH_HOSTAPD 2>/dev/null || echo "this firmware's hostapd doesn't take its vendor elements from $AH_PROP" ;;
     weather)
       pkg_has $WX_LIVE || { echo "this phone has no Samsung live wallpaper app ($WX_LIVE)"; return; }
       pkg_has com.samsung.android.app.dressroom || echo "this phone has no Wallpaper and style app (DressRoom)" ;;
@@ -3931,6 +3976,7 @@ is_on() {
     india) bound $CSCF && grep -q '<SalesCode>INS<' $CSCF 2>/dev/null ;;
     callrec) bound $CSCF && grep -q 'ConfigRecording>RecordingAllowed<' $CSCF 2>/dev/null ;;
     hotspot6g) h6_offered ;;
+    applehotspot) ah_on ;;
     wifi7) bound $WPAS && bound $INI ;;
     display) bound $FF && grep -q "<SEC_FLOATING_FEATURE_LCD_CONFIG_AOD_FULLSCREEN>1<" $FF 2>/dev/null ;;
     logvideo) bound $CF && grep -q 'name="SUPPORT_LOG_VIDEO" value="true"' $CF 2>/dev/null ;;
@@ -3994,6 +4040,7 @@ dead_daemons() {
   dd_miss() { case "$dd_ps" in *"$1"*) ;; *) dd_o="$dd_o${dd_o:+,}\"$2\"" ;; esac; }
   case "$dd_picks" in *" hideksu "*) hideksu_on && dd_miss "hidemnt daemon" hidemnt ;; esac
   case "$dd_picks" in *" airdrop "*) is_on airdrop && for dd_n in loop guard moseyheal; do dd_miss "tweaks.sh $dd_n" $dd_n; done ;; esac
+  case "$dd_picks" in *" applehotspot "*) dd_miss "tweaks.sh hotspotie" hotspotie ;; esac
   [ -d $REC_LOCK ] && ! rec_off && dd_miss "tweaks.sh recorder" recorder
   printf '%s' "$dd_o"
 }
@@ -4192,6 +4239,8 @@ $CF_PROFPS"
   elif rambler_off; then log "rambler: not picked; Gboard's flag overrides are back as they were"; fi
   if has usbncm; then usbncm_apply   # a runtime setting Tethering watches: no restart
   elif un_off; then log "usbncm: not picked; USB tethering uses RNDIS again"; fi
+  if has applehotspot; then applehotspot_apply   # a helper on a runtime property: no restart
+  elif ah_off; then log "applehotspot: not picked; the hotspot drops Apple's Personal Hotspot element at its next start"; fi
   if has hotspot6g; then hotspot6g_pre   # after india, which may set the country to IN
   elif [ "$(getprop $H6_PROP)" = 1 ]; then
     RP=/data/adb/ksu/bin/resetprop
@@ -4355,6 +4404,18 @@ recorder)
     sleep 10; [ "${KF_DEAF:-0}" = 1 ] && sleep 50   # nothing here can be followed: one more try a minute
   done
   ;;
+hotspotie)
+  # applehotspot's helper (see ah_add): Samsung sets vendor.wifiap.vendorie at every hotspot start, and hostapd reads
+  # it a moment later, after the interface is made. resetprop -w sleeps on the property (Android's property wait,
+  # no polling) until it exists or differs from what it was, and the element goes back on within milliseconds.
+  to_root_cgroup
+  RP=/data/adb/ksu/bin/resetprop
+  while true; do
+    ah_add
+    ah_v=$($RP $AH_PROP 2>/dev/null)
+    if [ -n "$ah_v" ]; then $RP -w $AH_PROP "$ah_v"; else $RP -w $AH_PROP; fi >/dev/null 2>&1 || sleep 5   # 5 s, never a spin
+  done
+  ;;
 moseyheal)
   # Mosey's Wi-Fi Aware network outlives its interface: after a share (or just opening the share sheet)
   # the network stays connected when mosey0 is deleted, and netd keeps the name mosey0 assigned to it.
@@ -4476,6 +4537,7 @@ status)
   echo "natroam:  $([ -s $NROAM ] && echo "on ($(grep -c . $NROAM) SIM override(s))" || echo off)"
   echo "highlights: $(is_on highlights && echo "on (notification priority and summaries)" || echo off)"
   echo "rambler:  $(rambler_on && echo "on (Gboard flag overrides)" || echo off)"
+  echo "apple ph: $(ah_on && echo on || echo off) (hotspot $(ah_live && echo sends || echo "doesn't send") the element; $AH_PROP $(/data/adb/ksu/bin/resetprop $AH_PROP 2>/dev/null | grep . || echo unset))"
   echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none), USB name \"$(cat /config/usb_gadget/g1/strings/0x409/product 2>/dev/null)\")"
   echo "dual5g:   $([ -f $D5G/applied ] && echo "on (modem msim_plmns:$(cat $D5G/applied))" || echo off)$([ -f $D5G/stock/global_defines.xml ] && echo "; original backed up in $D5G/stock")"
   ;;
@@ -4528,6 +4590,7 @@ cleanup)
   dk=0; for d in loop moseyheal recorder; do running $d && dk=1; done
   daemon_kill loop moseyheal recorder; pkill mosey_server
   [ $dk = 1 ] && say "helper daemons stopped (AirDrop's Mosey daemon and watcher, the log recorder)"
+  ah_off && say "applehotspot: helper stopped; the hotspot drops Apple's Personal Hotspot element at its next start"
   rm -f /dev/s23tweaks_efstool
   rm -f /data/adb/service.d/s23tweaks.sh
   cd /; rm -rf $V
