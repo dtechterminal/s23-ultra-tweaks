@@ -34,7 +34,7 @@
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage
@@ -45,7 +45,8 @@
 # which installs Samsung Language Core as an ordinary app (undo: pm uninstall <package>), and weather,
 # which installs a 12 KB AI Core stub app and turns Samsung's live wallpaper app back on if it was off,
 # natroam, which writes a carrier config override file in the Phone app's storage (removed on undo),
-# and rambler, which writes Gboard's local flag override file (the original is put back on undo).
+# rambler, which writes Gboard's local flag override file (the original is put back on undo), and usbncm, which sets
+# Android's global setting tether_force_usb_functions (deleted on undo).
 # dual5g is the one change inside the modem: it edits one policy file in the modem's own storage (EFS),
 # which stays across reboots and module removal until it's put back. The original is backed up before
 # the first write (state folder and Download/s23tweaks-modem-backup); un-picking dual5g, removing the
@@ -68,7 +69,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -3095,6 +3096,72 @@ rambler_off() {   # put Gboard's flag_override.xml back as it was; 0 if it chang
   rm -f $RB_UNDO $RB_UNDO.absent
 }
 
+# ---------- usbncm: USB tethering over CDC-NCM (for Macs) ----------
+# Samsung's USB tethering is RNDIS (gsi.rndis, Qualcomm's IPA path), which macOS has no driver for. macOS (AppleUSBNCM,
+# interface class 2 subclass 13), Linux (cdc_ncm) and Windows 11 (UsbNcm.sys) drive CDC-NCM without extra drivers.
+# AOSP's Tethering module can do USB tethering over NCM, and the S23 has every other piece:
+# - Tethering (com.google.android.tethering 373041100, TetheringConfiguration): mUsbTetheringFunction comes from the
+#   Settings.Global key tether_force_usb_functions (not DeviceConfig), defaulting to config_tether_usb_functions (0
+#   = RNDIS, 1 = NCM). With 1, setUsbTethering() asks UsbManager for FUNCTION_NCM (1024) instead of FUNCTION_RNDIS (32),
+#   and tetherableUsbRegexs becomes config_tether_ncm_regexs ([ncm\d]). Tethering watches the key (SettingsObserver):
+#   a change re-reads the config and stops USB/NCM tethering, so no framework restart. dumpsys tethering prints
+#   "mUsbTetheringFunction: RNDIS|NCM".
+# - Samsung's UsbDeviceManager (legacy handler, vendor.usb.use_gadget_hal=0) passes NCM through (areSettableFunctions;
+#   Knox's restriction policy only filters adb) as sys.usb.config=ncm[,adb], and init.qcom.usb.rc links
+#   functions/ncm.0 for both (CONFIG_USB_CONFIGFS_NCM=y).
+# - The catch: the kernel names the NCM interface usb0 (u_ether's default), which doesn't match ncm\d, so Tethering
+#   would find no interface to serve. Before the function's first use in a boot its configfs ifname takes a pattern
+#   (u_ether, "support configuring interface names", Linux 5.12): ncm%d gives ncm0. configfs is in RAM, so a reboot
+#   puts the kernel's default back.
+# Samsung's Settings switch (SecUsbTetherPreferenceController) starts TETHERING_USB, so it brings NCM up; but with a
+# tethered ncm interface it shows itself off and greyed out, "Unable to enable USB tethering. USB port being used by
+# MirrorLink." (usb_tethering_disabled_ncm_subtext). Unplugging the cable stops it (UsbDeviceManager goes back to the
+# default functions), as does picking another mode in the USB notification.
+# The setting is stored by Android and stays after a reboot: un-picking or removing the module deletes it. While it's
+# 1 and the module didn't run in a boot (no root, module disabled), USB tethering comes up with no IP serving; without
+# root, adb shell settings delete global tether_force_usb_functions puts RNDIS back.
+UN_KEY=tether_force_usb_functions
+UN_FN=/config/usb_gadget/g1/functions/ncm.0
+UN_UNDO=$V/undo/usbncm   # the setting as it was before the first apply
+un_tether() { dumpsys tethering 2>/dev/null | grep -m1 -o 'mUsbTetheringFunction: [A-Z]*' | cut -d' ' -f2; }
+un_ifname_ok() { case "$(cat $UN_FN/ifname 2>/dev/null)" in ncm*) return 0 ;; esac; return 1; }
+un_on() { [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ] && un_ifname_ok; }
+un_ifname() {   # the NCM interface must be called ncm<N> (Tethering's regex); 0 when it is or will be
+  un_ifname_ok && return 0
+  un_n=$(cat $UN_FN/ifname 2>/dev/null)
+  case "$un_n" in
+    usb[0-9]*)   # the NCM function was already used in this boot: rename the interface while it's down
+      ip link show "$un_n" 2>/dev/null | grep -q '[<,]UP[,>]' || ip link set dev "$un_n" name ncm0 2>/dev/null ;;
+    *) echo 'ncm%d' > $UN_FN/ifname 2>/dev/null ;;   # not used yet: the kernel names it at the first use
+  esac
+  un_ifname_ok
+}
+usbncm_apply() {
+  un_ifname || { log "usbncm: skipped: the NCM interface is $(cat $UN_FN/ifname 2>/dev/null) and can't be renamed to ncm0 while it's in use; unplug the cable and apply again, or reboot"; return 1; }
+  [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ] && [ "$(un_tether)" = NCM ] && { log "usbncm: on (USB tethering uses NCM)"; return 0; }
+  [ -f $UN_UNDO ] || { mkdir -p $V/undo; settings get global $UN_KEY > $UN_UNDO 2>/dev/null; }
+  dumpsys tethering 2>/dev/null | grep -q '^ *rndis[0-9]* - TetheredState' && un_was=1 || un_was=0
+  settings put global $UN_KEY 1
+  un_i=0; until [ "$(un_tether)" = NCM ] || [ $un_i -ge 10 ]; do un_i=$((un_i+1)); sleep 0.5; done   # the observer runs on Tethering's thread
+  if [ "$(un_tether)" != NCM ]; then
+    log "usbncm: Tethering still reports $(un_tether | grep . || echo nothing) after setting $UN_KEY=1; putting it back"; un_off; return 1
+  fi
+  [ $un_was = 1 ] && log "usbncm: USB tethering was on over RNDIS; Android stopped it: turn it on again to tether over NCM"
+  log "usbncm: on; plug in the Mac, then Settings > Connections > Mobile Hotspot and Tethering > USB tethering (the switch then greys out with a MirrorLink note while NCM is on; unplug to stop)"
+}
+un_off() {   # put the setting back as it was; 0 if it changed
+  c=1
+  if [ -f $UN_UNDO ]; then
+    v=$(cat $UN_UNDO); rm -f $UN_UNDO
+    if [ "$v" = null ] || [ -z "$v" ]; then
+      [ "$(settings get global $UN_KEY 2>/dev/null)" = null ] || { settings delete global $UN_KEY >/dev/null 2>&1; c=0; }
+    elif [ "$(settings get global $UN_KEY 2>/dev/null)" != "$v" ]; then settings put global $UN_KEY "$v"; c=0; fi
+  elif [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ]; then settings delete global $UN_KEY >/dev/null 2>&1; c=0; fi
+  # an interface the kernel hasn't made yet gets its default name back; a made one keeps ncm0 until a reboot (harmless)
+  [ "$(cat $UN_FN/ifname 2>/dev/null)" = 'ncm%d' ] && echo 'usb%d' > $UN_FN/ifname 2>/dev/null
+  return $c
+}
+
 # Samsung's Mobile Hotspot offers 6 GHz only when SemWifiApServiceImpl.supportWifiAp6GBasedOnCountry() says
 # so, and that wants the CSC country (ro.csc.countryiso_code) on a hard-coded list (isRegionFor6GCountry).
 # Most S23 CSCs aren't on it, though the hardware and the stock hostapd run a 6 GHz hotspot fine.
@@ -3755,6 +3822,11 @@ why_not() {
       [ -x /vendor/bin/diag_socket_log ] || { echo "this firmware has no /vendor/bin/diag_socket_log to reach the modem with"; return; }
       [ "$(getprop persist.radio.multisim.config)" = dsds ] || echo "needs a dual-SIM phone in dual standby (DSDS) mode" ;;
     nowbriefnews) pkg_has $NB_PKG || echo "this phone has no Now Brief ($NB_PKG)" ;;
+    usbncm)
+      [ -e $UN_FN/ifname ] || { echo "this phone's USB gadget has no NCM function ($UN_FN)"; return; }
+      grep -qs 'sys.usb.config=ncm' /vendor/etc/init/hw/*.rc /vendor/etc/init/*.rc ||
+        { echo "this firmware's USB init scripts don't set up an NCM gadget (sys.usb.config=ncm)"; return; }
+      [ -n "$(un_tether)" ] || echo "this phone's Tethering module can't do USB tethering over NCM (no tether_force_usb_functions)" ;;
     callscreen)
       [ "${lcv:-0}" -ge 400000000 ] 2>/dev/null || cs_room ||
         echo "needs about 7 GB free on the phone for its 3.1 GB download" ;;
@@ -3858,6 +3930,7 @@ is_on() {
     nronly) nr_ours ;;
     natroam) natroam_on ;;
     rambler) rambler_on ;;
+    usbncm) un_on ;;
     *) return 1 ;;
   esac
 }
@@ -4069,6 +4142,8 @@ $CF_PROFPS"
   else natroam_off; fi
   if has rambler; then rambler_apply
   elif rambler_off; then log "rambler: not picked; Gboard's flag overrides are back as they were"; fi
+  if has usbncm; then usbncm_apply   # a runtime setting Tethering watches: no restart
+  elif un_off; then log "usbncm: not picked; USB tethering uses RNDIS again"; fi
   if has hotspot6g; then hotspot6g_pre   # after india, which may set the country to IN
   elif [ "$(getprop $H6_PROP)" = 1 ]; then
     RP=/data/adb/ksu/bin/resetprop
@@ -4353,6 +4428,7 @@ status)
   echo "natroam:  $([ -s $NROAM ] && echo "on ($(grep -c . $NROAM) SIM override(s))" || echo off)"
   echo "highlights: $(is_on highlights && echo "on (notification priority and summaries)" || echo off)"
   echo "rambler:  $(rambler_on && echo "on (Gboard flag overrides)" || echo off)"
+  echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none))"
   echo "dual5g:   $([ -f $D5G/applied ] && echo "on (modem msim_plmns:$(cat $D5G/applied))" || echo off)$([ -f $D5G/stock/global_defines.xml ] && echo "; original backed up in $D5G/stock")"
   ;;
 cleanup)
@@ -4395,6 +4471,7 @@ cleanup)
   fi
   nh_off && say "highlights: notification intelligence settings back to stock"
   rambler_off && say "rambler: Gboard's flag overrides restored"
+  un_off && say "usbncm: USB tethering uses RNDIS again"
   natroam_off && say "natroam: carrier config overrides removed (national roaming shows again after the next reboot)"
   scan_left && say "Wi-Fi scanning setting restored"   # left off by a driver swap the phone went down in
   # The helpers that work from the folder deleted below: mosey_server's loop (it failed to start it once a second,

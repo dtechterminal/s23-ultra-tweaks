@@ -169,6 +169,7 @@ chargewatts|C|cw|1|Charging watts: the lock screen and Always On Display chargin
 wifi7icon|A|cw|1|Wi-Fi 7 status icon: a Wi-Fi 7 (802.11be) connection shows Samsung's own Wi-Fi 7 icon in the status bar instead of the Wi-Fi 6 one (the drawables and icon are already in SystemUI; this just lets WifiRepositoryImpl reach them). Same patched SystemUI as Charging watts, checked by MD5; experimental; pick it by number)
 nowbriefnews|D|nb|0|Now Brief news: Now Brief's News card (top stories for the SIM's country). Now Brief shows it only when Samsung News is installed, and the S23 has none, so this installs Samsung's own Samsung News from the Galaxy Store (36 MB; kept only if signed by Samsung). Stays after a reboot; unpicking uninstalls it. Audio Brief needs no tweak: Now Brief settings > Show Audio Brief button
 camlab|B|-|1|Camera lab (experimental): Super steady and Night hyperlapse in Hyperlapse, and Camera Assistant's DOF adapter correction (newer models' camera switches the S23's own Camera app has)
+usbncm|A|-|1|USB tethering for Macs: USB tethering uses CDC-NCM instead of Samsung's RNDIS, which macOS (and Linux, and Windows 11) drives without extra drivers; Windows 7/8 and many Windows 10 PCs need RNDIS, so leave it off there. While it's on, Samsung's USB tethering switch greys out with a MirrorLink note; unplug the cable to stop. Stays after a reboot; unpicking puts RNDIS back (untested; pick it by number)
 # <<< TWEAKS
 EOF
 avail=(); why=()
@@ -483,6 +484,7 @@ case " $picked " in *" wideflash "*) info "Flash on ultrawide: Camera > Photo fl
 case " $picked " in *" prowbtint "*) info "White-balance tint: Camera > Pro or Pro video > white balance > Tint slider." ;; esac
 case " $picked " in *" zoomrocker "*) info "Zoom rocker: the smooth zoom slider in Camera > Video." ;; esac
 case " $picked " in *" camlab "*) info "Camera lab: Hyperlapse > quick controls: Super steady and Night hyperlapse; Camera Assistant > DOF adapter correction." ;; esac
+case " $picked " in *" usbncm "*) info "USB tethering for Macs: plug the phone into the Mac, then Settings > Connections > Mobile Hotspot and Tethering > USB tethering. The Mac shows a new Ethernet-type interface (System Settings > Network). Samsung's switch then greys out and mentions MirrorLink: tethering is on. Unplug the cable to stop." ;; esac
 case " $picked " in *" videosoftening "*) info "Video softening: Camera > Settings > Camera Assistant > Video softening (Off / Medium / High)." ;; esac
 case " $picked " in *" afcontrol "*) info "Autofocus controls: Camera > Settings > Camera Assistant > AF speed and AF sensitivity." ;; esac
 case " $picked " in *" aelimit "*) info "Auto exposure limit: Camera > Settings > Camera Assistant > Auto exposure limit." ;; esac
