@@ -229,8 +229,10 @@ owe() { restart=1; grep -qxF "$1" $RST_OWED 2>/dev/null || echo "$1" >> $RST_OWE
 # The list goes out with echo, which the shell does itself. printf is a program of its own on the phone, and
 # Linux refuses to start one with a single argument over 128 KB: a long list would have come out empty, before
 # and after alike, and the compare would have seen no change.
+# chargewatts' and wifi7icon's binds (SystemUI and the built-in AOD) aren't in it: only SystemUI has to restart for
+# them, and cw_job makes them next to the other steps.
 fw_sig() {
-  fs_l=$(awk '$5 ~ /^\/(system|system_ext|product|optics|prism)(\/|$)/ { print $1, $3, $4, $5 }' /proc/self/mountinfo 2>/dev/null)
+  fs_l=$(awk -v s="$SYSUI" -v a="$AOD_SYS" '$5 ~ /^\/(system|system_ext|product|optics|prism)(\/|$)/ && $5 != s && $5 != a { print $1, $3, $4, $5 }' /proc/self/mountinfo 2>/dev/null)
   echo "$fs_l"
   stat -c '%n %i %s %Y' $(echo "$fs_l" | cut -d' ' -f4) 2>/dev/null
 }
@@ -502,10 +504,16 @@ scrub() {
 # (an 8-byte header, then the snapshot; flag names hashed, so it can't be patched). When the Nearby one
 # exists Play services reads it instead of files/phenotype/shared/...nearby.pb, so the overrides read
 # false and Mosey is never bound (#22). Lists those files; their header names the config package.
-nearby_newstore() {
-  # one grep over the files (a loop forked head and grep per file: minutes with ~3600 snapshots)
-  grep -rlaF -m1 'com.google.android.gms.nearby ' --include='*.pb' \
-    /data/data/com.google.android.gms/app_phenotype_shared /data/user_de/0/com.google.android.gms/app_phenotype_shared 2>/dev/null |
+# pb_grep STRING [REF]: the snapshots in both stores that contain STRING, in one grep (a loop forked head and grep
+# per file: minutes with ~3600 snapshots). With REF, only those written since the file REF: the folders hold ~6400
+# snapshots (27 MB), which took ~3 s to read through once they had left the page cache.
+PB_DIRS="/data/data/com.google.android.gms/app_phenotype_shared /data/user_de/0/com.google.android.gms/app_phenotype_shared"
+pb_grep() {
+  if [ -n "${2:-}" ]; then find $PB_DIRS -type f -name '*.pb' -newer "$2" -exec grep -laF "$1" {} + 2>/dev/null
+  else grep -rlaF "$1" --include='*.pb' $PB_DIRS 2>/dev/null; fi
+}
+nearby_newstore() {   # [REF]: see pb_grep
+  pb_grep 'com.google.android.gms.nearby ' "${1:-}" |
     while read -r f; do head -c 64 "$f" | grep -qaF 'com.google.android.gms.nearby ' && echo "$f"; done
 }
 # The same newer store also holds Play services' core config (com.google.android.gms, direct-boot aware, so in
@@ -516,9 +524,8 @@ nearby_newstore() {
 # so only an exact match counts. ~130-byte copies hold no flags and stay. A copy Play services rebuilds after
 # the move has the allowlist (seen 2026-11-28, 26.45.31) and stays too, so apply doesn't move and restart
 # Play services again for nothing.
-gms_newstore() {
-  grep -rlaF ' com.google.android.gms ' --include='*.pb' \
-    /data/user_de/0/com.google.android.gms/app_phenotype_shared /data/data/com.google.android.gms/app_phenotype_shared 2>/dev/null |
+gms_newstore() {   # [REF]: see pb_grep
+  pb_grep ' com.google.android.gms ' "${1:-}" |
     while read -r f; do
       [ "$(head -c 100 "$f" | grep -aoE ' [A-Za-z0-9_.#]+ -?[0-9]+' | head -1 | cut -d' ' -f2)" = com.google.android.gms ] || continue
       [ "$(wc -c < "$f")" -gt 1024 ] || continue
@@ -864,19 +871,25 @@ connected() { cmd wifi status | grep -q "Supplicant state: COMPLETED"; }
 # The apply's jobs (apply_jobs). Each runs in a subshell next to the steps the framework reads, so the part before the
 # restart takes about as long as the longest of them, not all of them in turn. What one needs from the steps before
 # it is set before it starts; what the apply needs back from it (its qk_ok marks, the allowlist for qk_save, whether
-# Play services has to restart) comes back through job_wait. They don't call owe (nothing they change is read by the
-# framework when it starts) and don't share files: Play services' database is only air_job's (wearretry goes with
-# it when airdrop is picked), the camera driver only cam_job's.
-# air_job: the S24 Wi-Fi driver (wifi7's settings are bound before it starts), wifi7's check, Mosey and Play services.
-# The framework restart that ends the apply starts Wi-Fi and Play services again with all of it in place.
+# Play services has to restart) comes back through job_wait. They don't share files: Play services' database is only
+# gms_job's (wearretry goes with it when airdrop is picked), the camera driver only cam_job's, SystemUI's copy only
+# cw_job's. Most change nothing the framework reads when it starts; net_job's carrier files are, and its steps owe the
+# restart in the file (RST_OWED) the apply decides it by.
+# air_job: the S24 Wi-Fi driver (wifi7's settings are bound before it starts), wifi7's check and Mosey. The framework
+# restart that ends the apply starts Wi-Fi and Play services again with all of it in place.
 air_job() {
-  restart=1   # (this subshell's own) the framework restart isn't decided yet: airdrop_post takes the full path
   airdrop_kernel
   if has wifi7 && [ "${W7_OFF:-0}" = 0 ]; then [ "${AK_LOADED:-0}" = 1 ] && [ "${W7_INI_NEW:-0}" = 1 ] && wifi7_reload; wifi7_check
   elif [ "${WIFI_WAS_OFF:-0}" = 1 ] && ! wifi_off; then
     cmd wifi set-wifi-enabled disabled; log "airdrop: Wi-Fi was off before the apply, so it's off again"
   fi
   airdrop_post
+}
+# gms_job: Play services' database and live config files, AirDrop's (airdrop_gms) and wearretry's, one writer after
+# the other
+gms_job() {
+  restart=1   # (this subshell's own) the framework restart isn't decided yet: airdrop_gms takes the full path
+  airdrop_gms
   wr_step
 }
 # cam_job: the camera driver's files, each made ready, then one restart of the camera driver for all three
@@ -910,7 +923,37 @@ apps_job() {
   elif [ -f $V/undo/samsungnews ]; then nowbriefnews_off; fi
   if has weather; then weather_apply
   elif wx_stub; then pm uninstall $WX_PKG >/dev/null 2>&1 && log "weather: not picked; AI Core stub uninstalled"; fi
-  has airdrop || wr_step   # with airdrop it's air_job's: one writer of Play services' database at a time
+  has airdrop || wr_step   # with airdrop it's gms_job's: one writer of Play services' database at a time
+}
+# net_job: the mobile network and tethering settings. nronly's and natroam's carrier files are read by the framework
+# and the Phone app when they start: their steps owe the restart (RST_OWED), as in turn.
+net_job() {
+  if has nronly; then nronly_apply && rst_was=1   # after india/callrec (before the jobs), which rebind the carrier files
+  else nronly_off; fi
+  if has natroam; then natroam_apply   # the Phone app reads the override when it starts
+  elif [ -s $NROAM ]; then owe "natroam: carrier config override"; natroam_off && log "natroam: not picked; national roaming shows as roaming again"
+  else natroam_off; fi
+  if has rambler; then rambler_apply
+  elif rambler_off; then log "rambler: not picked; Gboard's flag overrides are back as they were"; fi
+  if has usbncm; then usbncm_apply   # a runtime setting Tethering watches: no restart
+  elif un_off; then log "usbncm: not picked; USB tethering uses RNDIS again"; fi
+  if has applehotspot; then applehotspot_apply   # a helper on a runtime property: no restart
+  elif ah_off; then log "applehotspot: not picked; the hotspot drops Apple's Personal Hotspot element at its next start"; fi
+}
+# cw_job: chargewatts' and wifi7icon's patched SystemUI (and AOD). Started after payload_apply, whose layers can go on
+# /system folders these binds are in. Whether SystemUI has to restart comes back in $R/cw.restart.
+cw_job() {
+  cw_restart=0
+  if has chargewatts || has wifi7icon; then
+    if cw_bad; then
+      cb_w="SystemUI didn't stay up with the patched copy last time"
+      grep -qF ' ?' $CW_BAD && cb_w="the last apply ended before SystemUI was checked with the patched copy"
+      for x in chargewatts wifi7icon; do
+        has $x && log "$x: skipped: $cb_w; apply from the module page to try it again"
+      done
+    else cw_apply && { cw_restart=1; cw_mark; }; fi
+  else cw_off && { log "chargewatts/wifi7icon: not picked; stock SystemUI back"; cw_restart=1; }; fi
+  echo $cw_restart > $R/cw.restart
 }
 wr_step() {
   if has wearretry; then
@@ -921,21 +964,21 @@ wr_step() {
     fi
   elif wr_live; then wr_set off && log "wearretry: not picked; Play services' own watch retry setting is back"; fi
 }
-# job NAME FUNCTION: FUNCTION in the background. Its line in $R/job.NAME ("ok", GMS_RESTART, QK_ALLOW or -, then its
-# qk_ok marks) is written only when it gets to the end: a step that fails (fail) leaves none. No EXIT trap in the
+# job NAME FUNCTION: FUNCTION in the background. Its line in $R/job.NAME ("ok", GMS_RESTART, QK_ALLOW or -, rst_was,
+# then its qk_ok marks) is written only when it gets to the end: a step that fails (fail) leaves none. No EXIT trap in the
 # subshell: apply_exit is the apply's, and it waits for the jobs (JOBS) before it lets go of the lock.
 job() {
   mkdir -p $R; rm -f $R/job.$1
-  ( trap - EXIT; QOK=""; QK_ALLOW=""; GMS_RESTART=0; $2
-    echo "ok ${GMS_RESTART:-0} ${QK_ALLOW:--}${QOK:-}" > $R/job.$1 ) </dev/null &
+  ( trap - EXIT; QOK=""; QK_ALLOW=""; GMS_RESTART=0; rst_was=0; $2
+    echo "ok ${GMS_RESTART:-0} ${QK_ALLOW:--} ${rst_was:-0}${QOK:-}" > $R/job.$1 ) </dev/null &
   JOBS="$JOBS $1:$!"
 }
 job_wait() {
   jw_f=""
   for jw_j in $JOBS; do wait ${jw_j#*:} 2>/dev/null; done
   for jw_j in $JOBS; do jw_n=${jw_j%%:*}
-    if [ -s $R/job.$jw_n ] && read -r jw_s jw_g jw_a jw_q < $R/job.$jw_n && [ "$jw_s" = ok ]; then
-      [ "$jw_g" = 1 ] && GMS_RESTART=1
+    if [ -s $R/job.$jw_n ] && read -r jw_s jw_g jw_a jw_w jw_q < $R/job.$jw_n && [ "$jw_s" = ok ]; then
+      [ "$jw_g" = 1 ] && GMS_RESTART=1; [ "$jw_w" = 1 ] && rst_was=1
       [ "$jw_a" = - ] || QK_ALLOW=$jw_a
       QOK="${QOK:-} $jw_q"
     else jw_f="$jw_f $jw_n"; fi
@@ -1002,6 +1045,11 @@ airdrop_post() {
   pm enable --user 0 com.google.android.mosey/.ExternalSharingService >/dev/null 2>&1 &&
     log "airdrop: Mosey's sharing service enabled" || log "airdrop: warning: could not enable Mosey's sharing service"
   mosey_keep_mounts
+  # mosey_hop_flag: not called until its override reaches Mosey (see the function)
+}
+# airdrop_gms: Play services' Nearby flags and AirDrop receive allowlist (gms_job, next to air_job: neither needs the
+# other's work before the framework restart that ends the apply)
+airdrop_gms() {
   # v1.8.15-airdropfix moved Mosey's own flag snapshots aside (*.pb.s23off). Play services never rebuilds
   # them and Mosey then runs on its defaults, so put them back, before gms_flags stops Play services.
   ns=0; for f in $(mosey_newstore .s23off); do s23off_back "$f" && ns=$((ns + 1)); done
@@ -1011,8 +1059,8 @@ airdrop_post() {
   # with the list the check built at an earlier apply in this boot (QK_ALLOW, kept in the record). Nothing since has
   # restarted Play services, which is when the core config can bring new entries.
   # Play services restarts once at the end of the apply either way (GMS_RESTART: with the framework, or on its own
-  # when there is no framework restart): it has to come back after Mosey's sharing service was enabled above, and
-  # "apply again" is the advice when a share doesn't reach Mosey. ($restart is the parent's guess when this runs as
+  # when there is no framework restart, once every job is through): it has to come back after Mosey's sharing service
+  # was enabled (airdrop_post), and "apply again" is the advice when a share doesn't reach Mosey. ($restart is the parent's guess when this runs as
   # a job, see apply_jobs: 1, so the quick path below only runs when no restart was owed by then.)
   if quick airdrop && [ $restart = 0 ] && gms_settled quick; then
     GMS_RESTART=1; qk_ok airdrop
@@ -1023,7 +1071,6 @@ airdrop_post() {
   else
     gms_write
   fi
-  # mosey_hop_flag: not called until its override reaches Mosey (see the function)
 }
 
 # --- bytes for the allowlist flag: protobuf field 1 (string), repeated; built with printf octal escapes ---
@@ -1305,6 +1352,21 @@ db_copy() {
 gms_key() { echo "${gms:-0} $NEARBY_FLAGS $BCAST_FLAG $BCAST_NEARBY"; }
 # gms_live, gms_settled's first half: Play services' live config files (what Nearby and the broadcast guard read)
 # hold what gms_flags and gms_bcast_flag put there.
+# nearby_pb FILE: every NEARBY_FLAGS flag set to true in FILE (a copy of the live Nearby config), as gms_write
+# writes it. The airdrop download's pbflag only takes numeric flag names: a named one is appended as a protobuf
+# field-5 boolean entry when the file doesn't have it yet. 1 when a flag can't be set. gms_live used to call pbflag
+# alone, which refused the named flag, so Play services never counted as settled and every apply wrote its
+# database again (two force-stops of Play services, a few seconds).
+nearby_pb() {
+  for np_f in $NEARBY_FLAGS; do
+    $AIR/pbflag $1 $1.next "$np_f" 1 >/dev/null 2>&1 && { mv $1.next $1; continue; }
+    rm -f $1.next
+    case "$np_f" in *[!0-9]*) ;; *) return 1 ;; esac
+    grep -qF "$np_f" $1 && continue
+    np_l=${#np_f}; np_e=$((np_l + 4)); [ $np_e -lt 128 ] || return 1
+    printf "\\$(printf '%03o' 42)\\$(printf '%03o' $np_e)\\$(printf '%03o' 10)\\$(printf '%03o' $np_l)%s\\030\\001" "$np_f" >> $1
+  done
+}
 gms_live() {
   gs_g=/data/data/com.google.android.gms; gs_w=$R/gmsq
   gs_snap=$gs_g/files/phenotype/shared/com.google.android.gms.nearby.pb
@@ -1316,14 +1378,11 @@ gms_live() {
   done
   [ $gs_n -gt 0 ] || return 1
   # no newer-store snapshot that would have to move aside
-  [ -z "$(nearby_newstore)" ] && [ -z "$(gms_newstore)" ] || return 1
+  # (only those written since GMS_MARK: the apply that wrote it had moved every older one aside)
+  [ -z "$(nearby_newstore $GMS_MARK)" ] && [ -z "$(gms_newstore $GMS_MARK)" ] || return 1
   rm -rf $gs_w; mkdir -p $gs_w
   # the live Nearby config: setting the flags again leaves the same bytes
-  cp $gs_snap $gs_w/s.pb || { rm -rf $gs_w; return 1; }
-  for gs_f in $NEARBY_FLAGS; do
-    $AIR/pbflag $gs_w/s.pb $gs_w/s.next "$gs_f" 1 >/dev/null 2>&1 && mv $gs_w/s.next $gs_w/s.pb || { rm -rf $gs_w; return 1; }
-  done
-  cmp -s $gs_w/s.pb $gs_snap || { rm -rf $gs_w; return 1; }
+  cp $gs_snap $gs_w/s.pb && nearby_pb $gs_w/s.pb && cmp -s $gs_w/s.pb $gs_snap || { rm -rf $gs_w; return 1; }
   rm -rf $gs_w
 }
 # gms_settled [quick]: quick compares the allowlist row with the list a check built at an earlier apply in this boot
@@ -1406,26 +1465,7 @@ gms_write() {
   cat $W/p.db > $DB && rm -f $DB-wal $DB-shm    # cat keeps the file's owner and SELinux label
   if [ -f $SNAP ]; then
     cp $SNAP $W/s.pb; pb_ok=1
-    for f in $NEARBY_FLAGS; do
-      if $AIR/pbflag $W/s.pb $W/s.next "$f" 1 >/dev/null 2>&1; then
-        mv $W/s.next $W/s.pb
-      else
-        # Fallback for pre-existing airdrop tarballs whose pbflag binary only accepts numeric names:
-        # append a valid protobuf field-5 boolean entry if the string flag isn't already in the snapshot.
-        case "$f" in
-          *[!0-9]*)
-            if ! grep -Fq "$f" $W/s.pb; then
-              nl=${#f}; el=$((nl + 4))
-              if [ $nl -lt 128 ] && [ $el -lt 128 ]; then
-                printf "\\$(printf '%03o' 42)\\$(printf '%03o' $el)\\$(printf '%03o' 10)\\$(printf '%03o' $nl)%s\\030\\001" "$f" >> $W/s.pb
-              else
-                pb_ok=0; break
-              fi
-            fi ;;
-          *) pb_ok=0; break ;;
-        esac
-      fi
-    done
+    nearby_pb $W/s.pb || pb_ok=0
     [ $pb_ok = 1 ] && cat $W/s.pb > $SNAP
   fi
   # move the newer stores' snapshots aside so Play services falls back to the patched ones
@@ -2943,6 +2983,11 @@ india_simprompt_on() {
 # india_same: india's files are bound just as india_apply would bind them now (nronly's edit of india's carrier
 # features may be bound in their place). They then stay as they are; every apply used to take them off and bind
 # them again.
+# ks_names: the sales codes whose keystrings file gets the INS keystrings: the phone's own (rcsc) and INS, the
+# name it reads once india's identity is on. Only the one it read as the apply ran used to get them, so the first
+# apply after a boot (identity set after the boot apply had named them after the phone's own code) found
+# INS_keystrings.dat missing, put india's files on again and restarted the mobile network.
+ks_names() { echo ${rcsc:-$SC} $([ "${rcsc:-$SC}" = INS ] || echo INS); }
 india_same() {
   I=$D/files/ins
   bound $CSCF && cmp -s $I/cscfeature.xml $CSCF || return 1
@@ -2957,19 +3002,17 @@ india_same() {
   if [ -n "$PRISM" ] && [ -d $PRISM ]; then
     set -- $(mnt_roots $PRISM); [ $# = 1 ] || return 1
     case "$1" in */run/prism) ;; *) return 1 ;; esac
-    # the INS keystrings go under the sales code's name as it reads now, as india_apply would put them: the phone's
-    # own at the first apply of a boot, INS once the identity is set. So the first re-apply after the identity
-    # change makes the folder again (with INS_keystrings.dat) and restarts, as before; which name the phone reads
-    # after the identity change isn't checked on a phone.
-    for f in $I/prism/*; do n=${f##*/}; case $n in INS_keystrings.dat) n=${SC}_keystrings.dat ;; esac
-      cmp -s $f $PRISM/$n || return 1
+    # the INS keystrings, under each name india_apply puts them (ks_names)
+    for f in $I/prism/*; do n=${f##*/}
+      case $n in INS_keystrings.dat) for c in $(ks_names); do cmp -s $f $PRISM/${c}_keystrings.dat || return 1; done ;;
+        *) cmp -s $f $PRISM/$n || return 1 ;; esac
     done
   fi
   return 0
 }
 india_apply() {
   mkdir -p $R; I=$D/files/ins
-  if india_same; then log "india: INS carrier config already on (sales code stays $SC on disk)"
+  if india_same; then log "india: INS carrier config already on (sales code stays ${rcsc:-$SC} on disk)"
   else
     owe "india: carrier config"; : > $RIL_OWED
     csc_unbind
@@ -2979,11 +3022,13 @@ india_apply() {
     # prism: full copy of the phone's folder (its sales_code.dat etc. unchanged) plus INS keystrings/images
     if [ -n "$PRISM" ] && [ -d $PRISM ]; then
       rm -rf $R/prism; mkdir $R/prism; cp -p $PRISM/* $R/prism/
-      for f in $I/prism/*; do n=${f##*/}; case $n in INS_keystrings.dat) n=${SC}_keystrings.dat ;; esac; cp $f $R/prism/$n; done
+      for f in $I/prism/*; do n=${f##*/}
+        case $n in INS_keystrings.dat) for c in $(ks_names); do cp $f $R/prism/${c}_keystrings.dat; done ;; *) cp $f $R/prism/$n ;; esac
+      done
       chmod 755 $R/prism; chmod 644 $R/prism/*; chcon -R u:object_r:vendor_configs_file:s0 $R/prism
       mount --bind $R/prism $PRISM || fail "bind $PRISM"
     fi
-    log "india: INS carrier config on (sales code stays $SC on disk)"
+    log "india: INS carrier config on (sales code stays ${rcsc:-$SC} on disk)"
   fi
   india_identity
   india_simprompt_off
@@ -3846,16 +3891,46 @@ hidemnt_start() {
 # the Wi-Fi slot through SystemUI's icon blocklist makes it rebuild the slot from the live state; it's a
 # display-only nudge and never touches the radio. The user's existing blocklist is preserved exactly, and
 # if they've deliberately hidden the Wi-Fi icon (wifi already in the list) it's left alone.
-statusbar_wifi_refresh() {
-  cur=$(settings get secure icon_blacklist 2>/dev/null); [ "$cur" = null ] && cur=""
-  case ",$cur," in *,wifi,*) return 0 ;; esac
-  [ -n "$cur" ] && new="$cur,wifi" || new="wifi"
-  settings put secure icon_blacklist "$new" 2>/dev/null || return 0
-  sleep 1
-  sb_restore() { if [ -n "$cur" ]; then settings put secure icon_blacklist "$cur" >/dev/null 2>&1
+# In two halves, so the apply's last checks run in the second SystemUI is given: sb_hide adds the slot (nothing
+# to redraw while Wi-Fi is off), sb_show takes it out again once that second is over.
+sb_hide() {
+  SB_T=""; wifi_off && return 0
+  SB_CUR=$(settings get secure icon_blacklist 2>/dev/null); [ "$SB_CUR" = null ] && SB_CUR=""
+  case ",$SB_CUR," in *,wifi,*) return 0 ;; esac
+  settings put secure icon_blacklist "${SB_CUR:+$SB_CUR,}wifi" 2>/dev/null || return 0
+  sleep 1 & SB_T=$!
+}
+sb_show() {
+  [ -n "${SB_T:-}" ] || return 0
+  wait $SB_T; SB_T=""
+  sb_restore() { if [ -n "$SB_CUR" ]; then settings put secure icon_blacklist "$SB_CUR" >/dev/null 2>&1
                  else settings delete secure icon_blacklist >/dev/null 2>&1; fi; }
   wait_for 10 sb_restore || log "status bar: couldn't restore icon_blacklist; the Wi-Fi icon may stay hidden until you reset it"
   log "status bar: nudged SystemUI to redraw the Wi-Fi icon after the framework restart"
+}
+# apply_up: what the apply does once the package manager answers after its framework restart, while the lock screen
+# comes back (~9 s; restart_framework runs it as RF_UP). Each needs the new framework and not the screen: the
+# mount-hiding daemon (the sooner the better: it catches the apps as they respawn), whether system_server loaded
+# hideksu's compiled code, Mosey's sharing service, and the on: round (ON_E: the picks that are on; the rest are
+# looked at again at the end, chargewatts and wifi7icon too when cw_settle has yet to check SystemUI's new copy).
+apply_up() {
+  if has hideksu; then hidemnt_start
+  elif hidemnt_running; then hidemnt_stop; log "hideksu: app mount-hiding stopped (not picked)"; fi
+  [ "${HKS_BOUND:-0}" = 1 ] && hks_oat_check   # did the framework load the compiled code
+  # Mosey checks for IMoseyService when it starts and turns its sharing service off when it isn't there. mosey_server
+  # runs through the restart, so it is; enabled again all the same, without a line, in case Mosey came up first.
+  has airdrop && pm enable --user 0 com.google.android.mosey/.ExternalSharingService >/dev/null 2>&1
+  MNT=$(cat /proc/mounts 2>/dev/null); ON_E=""   # (the package list is from before the restart: PKGS)
+  for x in $picks; do
+    case $x in
+      chargewatts|wifi7icon) [ "${cw_restart:-0}" = 1 ] && continue ;;
+      # Samsung's Wi-Fi service works out whether the country offers a 6 GHz hotspot again after the restart, and
+      # its dump is a big one to ask for while the framework starts: at the end
+      hotspot6g) continue ;;
+    esac
+    is_on $x && ON_E="$ON_E $x"
+  done
+  MNT=""   # the steps after the restart look at the mounts as they are
 }
 
 # dual5g: 5G standalone on both SIMs at once (5G+5G DSDS). The modem's Qualcomm policyman decides it:
@@ -3911,6 +3986,20 @@ d5g_put() {   # $1 new file, $2 the file it replaces (rollback). Write, read bac
   log "dual5g: COULD NOT RESTORE the modem file. The original is in $D5G/stock and $D5G_SD; run 'tweaks.sh dual5g-restore', or use *#27663368378# > ETC > MCFG > MCFG HW & SW RELOAD"
   return 1
 }
+# Reading the modem's file takes ~4 s, nearly all of it waiting for the modem's first answer after diag_socket_log
+# connects (the request sent again every 250 ms made no difference). d5g_prefetch starts the read near the start of
+# the apply, in the background, and d5g_get takes that copy when dual5g gets to it (modem_job, after the mobile network
+# restart); the read needs neither the SIMs nor rild. Only one efstool runs at a time (it listens on one port).
+d5g_prefetch() {
+  mkdir -p $R; rm -f $R/d5g_pre.*; : > $R/d5g_pre.run
+  ( $EFST get $D5G_F $R/d5g_pre.tmp 2>>$L && mv $R/d5g_pre.tmp $R/d5g_pre.xml; rm -f $R/d5g_pre.run ) </dev/null >/dev/null 2>&1 &
+}
+d5g_get() {   # d5g_get FILE: the modem's $D5G_F into FILE
+  dg_n=150; while [ -e $R/d5g_pre.run ] && [ $dg_n -gt 0 ]; do dg_n=$((dg_n-1)); sleep 0.1; done
+  if [ ! -e $R/d5g_pre.run ] && [ -s $R/d5g_pre.xml ] && mv $R/d5g_pre.xml "$1"; then rm -f $R/d5g_pre.*; return 0; fi
+  [ -e $R/d5g_pre.run ] && return 1   # still running after 15 s: a second efstool couldn't get its port
+  rm -f $R/d5g_pre.*; $EFST get $D5G_F "$1" 2>>$L
+}
 d5g_backup_stock() {   # once, before the first write ever; never overwritten
   [ -f $D5G/stock/global_defines.xml ] && return 0
   mkdir -p $D5G/stock
@@ -3961,7 +4050,7 @@ dual5g_apply() {
   # settled and a network code is there (the apply at boot gets here minutes after the SIMs loaded)
   d5g_settled || sleep 3; mccs=$(d5g_mccs)
   [ -n "$mccs" ] || { log "dual5g: skipped: the SIMs report no network code yet (try again later)"; return 1; }
-  $EFST get $D5G_F $R/d5g_live.xml 2>>$L || { log "dual5g: can't read $D5G_F from the modem"; return 1; }
+  d5g_get $R/d5g_live.xml || { log "dual5g: can't read $D5G_F from the modem"; return 1; }
   [ "$(d5g_line $R/d5g_live.xml | wc -l)" = 1 ] || { log "dual5g: skipped: this modem has no single msim_plmns list in $D5G_F"; return 1; }
   d5g_backup_stock $R/d5g_live.xml || { log "dual5g: couldn't back up the original; not changing anything"; return 1; }
   cur=" $(d5g_list $R/d5g_live.xml) "; add=""
@@ -4017,22 +4106,23 @@ restart_framework() {
   old=$(pidof system_server); log "restarting the Android framework (screen goes black for ~30 s)"
   sync
   setprop ctl.restart zygote
-  n=150; until p=$(pidof system_server) && [ -n "$p" ] && [ "$p" != "$old" ] && pm path android >/dev/null 2>&1; do
-    n=$((n-1)); [ $n = 0 ] && fail "framework did not come back"; sleep 1; done
+  n=600; until p=$(pidof system_server) && [ -n "$p" ] && [ "$p" != "$old" ] && pm path android >/dev/null 2>&1; do
+    n=$((n-1)); [ $n = 0 ] && fail "framework did not come back"; sleep 0.25; done
   # Back is when the screen is: SurfaceFlinger starts the boot animation again when system_server dies (and sets
   # service.bootanim.exit to 0), and the window manager ends it once the lock screen can show. That, for up to 20 s
   # more, where a fixed 10 s used to follow.
   log "framework up (the package manager answers); waiting for the screen"
-  n=100; until [ "$(getprop service.bootanim.exit)" = 1 ] && [ "$(getprop init.svc.bootanim)" != running ]; do
-    n=$((n-1)); [ $n = 0 ] && break; sleep 0.2; done
-  log "framework back"
   # The restart parsed the bound APKs and cached the result in package_cache, under the stock app's name
   # and newer than the stock file. After a reboot (binds gone) Android would keep using that parse for
   # the stock app, and the app crashes looking for the other build's resources. Drop those entries so
-  # the next boot parses the stock app again.
+  # the next boot parses the stock app again. (The package manager's scan is through once it answers.)
   for a in $(awk '$2 ~ /\.apk$/ {print $2}' /proc/mounts | sort -u); do
     n=${a%/*}; n=${n##*/}; rm -f /data/system/package_cache/*/$n-[0-9]*
   done
+  [ -n "${RF_UP:-}" ] && $RF_UP   # the caller's work that needs the framework and not the screen, while it comes back
+  n=100; until [ "$(getprop service.bootanim.exit)" = 1 ] && [ "$(getprop init.svc.bootanim)" != running ]; do
+    n=$((n-1)); [ $n = 0 ] && break; sleep 0.2; done
+  log "framework back"
 }
 
 # ---------- Why a tweak can't run on this phone, and whether it's on (probe, apply log) ----------
@@ -4325,7 +4415,10 @@ apply)
   phone_facts; real_ident; keep=""
   log "module $(mod_ver) on $rmodel $build ($rcsc), Android $(getprop ro.build.version.release), kernel $KREL"
   # every pick's why_not in one subshell ("@<tweak>" then its reason, if any): a subshell each was ~1 s of forks
+  # (the camera and flag files' checks once for all of them, not once per tweak: cf_ok and ff_ok go by CF_OK/FF_OK)
+  if cf_ok; then CF_OK=1; else CF_OK=0; fi; if ff_ok; then FF_OK=1; else FF_OK=0; fi
   wn_all=$(for x in $picks; do echo "@$x"; why_not $x; done)
+  CF_OK=""; FF_OK=""
   wn_x=""; wn_w=""
   while IFS= read -r wn_l; do
     case "$wn_l" in
@@ -4338,6 +4431,9 @@ $wn_all
 @
 WN_EOF
   TWEAKS=" $keep "
+  # dual5g's read of the modem file, the slowest step of a same-picks apply, starts here (see d5g_prefetch). A quick
+  # apply that doesn't read it (modem_job) leaves the copy unused; the next prefetch drops it.
+  has dual5g && d5g_prefetch
   if has wifi7 && ! has airdrop; then
     keep=$(echo "$keep" | sed 's/ wifi7//g; s/^wifi7 //; s/^wifi7$//')
     TWEAKS=" $keep "
@@ -4391,11 +4487,15 @@ WN_EOF
   # driver swap and Play services, the camera driver, the modem, app installs (apply_jobs). They are all through
   # before the restart, which is the apply's last step.
   JOBS=""
-  has airdrop && job air air_job
+  has airdrop && { job air air_job; job gms gms_job; }
   { has logvideo || has tenbit || has camextras || has wideflash || [ -f $WF_UNDO ] || bound $LV_LIB || bound $HL_LIB || bound $HA_LIB || bound $HL2_LIB || bound $HA2_LIB; } && job cam cam_job
   { has dual5g || [ -f $D5G/applied ]; } && job modem modem_job
   job apps apps_job
+  job net net_job
   payload_apply && rst_was=1   # camerahdr hdr2023 audioeraser colortone galaxyai: before the flag file
+  rm -f $R/cw.restart
+  if has chargewatts || has wifi7icon || cw_ours $SYSUI; then job cw cw_job
+  else rm -f $CW_STEPS $CW_FLAG $W7_FLAG; fi   # neither picked and no bind (a reboot took it off): their files in SystemUI's storage go too
   has battery && { ff_tags="$ff_tags BATTERY_SUPPORT_BSOH_SETTINGS SETTINGS_ENABLE_EU_BATTERY_REGULATORY"; battery_auth; }
   has features && ff_tags="$ff_tags SETTINGS_SUPPORT_AUTO_POWER_ON_OFF AUDIO_SUPPORT_VOIP_SOUND_LOUDER"
   if has display; then  # the lock screen wallpaper on Always On Display
@@ -4461,17 +4561,6 @@ $CF_PROFPS"
   fi
   has hideksu && hideksu_apply   # patched services.jar: needs a framework restart to load
   ff_apply && rst_was=1
-  if has nronly; then nronly_apply && rst_was=1   # after india/callrec, which rebind the carrier files
-  else nronly_off; fi
-  if has natroam; then natroam_apply   # the Phone app reads the override when it starts
-  elif [ -s $NROAM ]; then owe "natroam: carrier config override"; natroam_off && log "natroam: not picked; national roaming shows as roaming again"
-  else natroam_off; fi
-  if has rambler; then rambler_apply
-  elif rambler_off; then log "rambler: not picked; Gboard's flag overrides are back as they were"; fi
-  if has usbncm; then usbncm_apply   # a runtime setting Tethering watches: no restart
-  elif un_off; then log "usbncm: not picked; USB tethering uses RNDIS again"; fi
-  if has applehotspot; then applehotspot_apply   # a helper on a runtime property: no restart
-  elif ah_off; then log "applehotspot: not picked; the hotspot drops Apple's Personal Hotspot element at its next start"; fi
   if has hotspot6g; then hotspot6g_pre   # after india, which may set the country to IN
   elif [ "$(getprop $H6_PROP)" = 1 ]; then
     RP=/data/adb/ksu/bin/resetprop
@@ -4480,56 +4569,56 @@ $CF_PROFPS"
   fi
   apk_binds
   job_wait   # every job through (one that failed stops the apply here, before the restart)
-  # a mount the framework reads that changed without its step owing the restart is owed all the same
-  # (looked at before chargewatts' own binds, which only SystemUI has to restart for)
+  # a mount the framework reads that changed without its step owing the restart is owed all the same (chargewatts'
+  # own binds aren't in fw_sig: only SystemUI has to restart for them)
   [ $restart = 1 ] || [ "$(fw_sig)" = "$(cat $RST_SIG 2>/dev/null)" ] ||
     owe "a mount in /system, /system_ext, /product or the carrier folders changed"
-  cw_restart=0; cw_check=0
-  if has chargewatts || has wifi7icon; then
-    if cw_bad; then
-      cb_w="SystemUI didn't stay up with the patched copy last time"
-      grep -qF ' ?' $CW_BAD && cb_w="the last apply ended before SystemUI was checked with the patched copy"
-      for x in chargewatts wifi7icon; do
-        has $x && log "$x: skipped: $cb_w; apply from the module page to try it again"
-      done
-    else cw_apply && { cw_restart=1; cw_mark; }; fi
-  elif cw_ours $SYSUI; then cw_off && { log "chargewatts/wifi7icon: not picked; stock SystemUI back"; cw_restart=1; }
-  else rm -f $CW_STEPS $CW_FLAG $W7_FLAG; fi   # neither picked and no bind (a reboot took it off): their files in SystemUI's storage go too
+  cw_restart=$(cat $R/cw.restart 2>/dev/null); cw_restart=${cw_restart:-0}; rm -f $R/cw.restart; cw_check=0   # cw_job's
   cw_t0=$(cut -d. -f1 /proc/uptime)   # before the restarts below: sysui_stable wants a SystemUI started after this
   # The one place the framework restart is decided: owed by a step of this apply, or still owed from an apply
   # that never got this far (see RST_OWED). The mark comes off only once the framework is back.
   [ -e $RST_OWED ] && restart=1
   if [ $restart = 1 ]; then
     has hideksu && hidemnt_list   # for hidemnt_start, after the restart
+    pkgs_take   # for apply_up's on: round: the package manager just after the restart is slow, and nothing installs from here
     cwd=$(cw_aod_data); [ -n "$cwd" ] && umount -l "$cwd"   # no bind over a /data/app apk while the package manager rescans
+    RF_UP=apply_up
     restart_framework   # the apply's last step: it also starts Play services again with its files final (GMS_RESTART)
-    rm -f $RST_OWED $RST_SIG
+    RF_UP=""; rm -f $RST_OWED $RST_SIG
     [ -n "$cwd" ] && has chargewatts && cw_bind aod "$(aod_apk)" && sysui_restart
   else
     rm -f $RST_SIG
     [ $rst_was = 1 ] && log "no framework restart needed: nothing it reads when it starts has changed"
     [ "${GMS_RESTART:-0}" = 1 ] && am force-stop com.google.android.gms   # comes back with the files final
   fi
-  # After the restart, only what needs the new framework, and quietly: the mount-hiding daemon for the respawned apps,
-  # checks, the status bar's Wi-Fi icon, and the on: round. Nothing that changes a tweak.
+  # After the restart, only what needs the new framework, and quietly: what apply_up did while the screen came back,
+  # then checks, the status bar's Wi-Fi icon, and the on: round. Nothing that changes a tweak.
   # SystemUI restarts with the patched copy; it's marked live (and kept) only once it has stayed up (cw_settle)
   [ $cw_restart = 1 ] && { [ $restart = 1 ] || sysui_restart; { has chargewatts || has wifi7icon; } && cw_check=1; }
-  if has hideksu; then hidemnt_start                                   # after the restart, so it catches the respawned apps
-  elif hidemnt_running; then hidemnt_stop; log "hideksu: app mount-hiding stopped (not picked)"; fi
-  [ "${HKS_BOUND:-0}" = 1 ] && [ $restart = 1 ] && hks_oat_check   # did the framework load the compiled code
+  if [ $restart = 0 ]; then
+    if has hideksu; then hidemnt_start
+    elif hidemnt_running; then hidemnt_stop; log "hideksu: app mount-hiding stopped (not picked)"; fi
+  fi
   has hotspot6g && hotspot6g_post   # only after the override (hotspot6g_pre): it loads with the restart
-  # Mosey checks for IMoseyService when it starts and turns its sharing service off when it isn't there. mosey_server
-  # runs through the restart, so it is; enabled again all the same, without a line, in case Mosey came up first.
-  has airdrop && [ $restart = 1 ] && pm enable --user 0 com.google.android.mosey/.ExternalSharingService >/dev/null 2>&1
-  [ $restart = 1 ] && statusbar_wifi_refresh   # the framework restart can drop the Wi-Fi status-bar icon
   # A patched SystemUI that keeps crashing must not stay bound, or be bound again at every boot: it counts as
   # live once SystemUI has kept one pid for 10 s.
   cw_settle
   # Samsung's Wi-Fi service works out whether the country offers a 6 GHz hotspot again after the framework restart:
   # up to 10 s for it, only when it doesn't yet
-  if has hotspot6g && ! h6_offered; then h6_n=10; until h6_offered; do h6_n=$((h6_n-1)); [ $h6_n = 0 ] && break; sleep 1; done; fi
-  snap_take   # every step is through: the mounts and the packages once, for the round below
-  on=""; off=""; for x in $picks; do if is_on $x; then on="$on $x"; else off="$off $x"; fi; done
+  if has hotspot6g && case "${ON_E:-} " in *" hotspot6g "*) false ;; esac; then
+    h6_n=20; until h6_offered; do h6_n=$((h6_n-1)); [ $h6_n = 0 ] && break; sleep 0.5; done
+    [ $h6_n -gt 0 ] && ON_E="${ON_E:-} hotspot6g"   # on: the round below needn't ask again
+  fi
+  [ $restart = 1 ] && sb_hide   # the framework restart can drop the Wi-Fi status-bar icon; sb_show below
+  # every step is through: the mounts and the packages once, for the round below (after a restart, the package list
+  # from before it, and only the picks apply_up didn't find on)
+  if [ $restart = 1 ]; then MNT=$(cat /proc/mounts 2>/dev/null); else snap_take; fi
+  on=""; off=""
+  for x in $picks; do
+    case "${ON_E:-} " in *" $x "*) on="$on $x"; continue ;; esac
+    if is_on $x; then on="$on $x"; else off="$off $x"; fi
+  done
+  sb_show
   log "on:${on:- none}"
   [ -n "$off" ] && log "not on:$off (the reason is in the lines above)"
   qk_save
@@ -4750,7 +4839,7 @@ status)
   echo "hideksu:  $(hideksu_on && echo "on (KernelSU manager hidden from apps)" || { bound $KSUJAR && echo "bound, waiting for a framework restart" || echo off; }); mounts $(hidemnt_running && { n=$(hidemnt_count); [ "$n" -gt 0 ] 2>/dev/null && echo "hidden from user-installed apps ($n override(s))" || echo "hidden from user-installed apps"; } || { grep -qw hideksu $V/choices 2>/dev/null && echo "visible to apps (the hiding daemon isn't running; apply again to restart it)" || echo "visible to apps"; })"
   echo "wifi7:    wpa_supplicant $(bound $WPAS && echo S24 || echo stock), driver MLO settings $(bound $INI && echo on || echo off)"
   echo "6ghz ap:  $(h6_offered && echo offered || echo "not offered") (CSC country $(getprop ro.csc.countryiso_code), override $(getprop $H6_PROP | grep . || echo unset))"
-  echo "csc:      $SC $(bound $CSCF && { grep -q '<SalesCode>INS<' $CSCF && echo "with the INS config" || echo "with call recording"; } || echo stock) ($CSYS)"
+  echo "csc:      $(model=$(getprop ro.product.model); csc=$SC; real_ident; echo $rcsc) $(bound $CSCF && { grep -q '<SalesCode>INS<' $CSCF && echo "with the INS config" || echo "with call recording"; } || echo stock) ($CSYS)"
   echo "reported: model $(getprop ro.product.model), csc $(getprop ro.csc.sales_code), country $(getprop ro.csc.countryiso_code)$([ -e $V/india_identity ] && [ "$(getprop ro.product.model)" = $IN_MODEL ] && echo " (india identity on)")"
   echo "nronly:   $(nr_ours && echo "on (Network mode offers LTE only and 5G only)" || echo off)"
   echo "natroam:  $([ -s $NROAM ] && echo "on ($(grep -c . $NROAM) SIM override(s))" || echo off)"
