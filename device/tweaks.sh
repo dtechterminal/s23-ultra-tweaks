@@ -3632,7 +3632,7 @@ hideksu_on() {
   ss=$(pidof system_server) && [ "$ss" != "$(cat /dev/s23tweaks_svc/ss_at_bind)" ]
 }
 
-# chargewatts (experimental): the charging line on the lock screen and on the Always On Display also shows the
+# chargewatts: the charging line on the lock screen and on the Always On Display also shows the
 # power going into the battery, and what holds it back when that's well under 45 W: "54% • 20.9 W (tapering at
 # 54%)", "45 m until full • 12.9 W (phone warm, 25 W charger)". A helper class (S23Watts, in a new dex) reads
 # /sys/class/power_supply/battery whenever the line is redrawn: watts = averaged current x voltage; the reason is
@@ -3821,7 +3821,7 @@ cw_apply() {
   cmd package compile -m speed-profile com.android.systemui >/dev/null 2>&1 ||
     log "chargewatts/wifi7icon: warning: precompiling SystemUI failed; it runs uncompiled until Android does it"
   { [ $aod = 1 ] || [ $aodoff = 1 ]; } && cmd package compile -m speed-profile $AOD_PKG >/dev/null 2>&1
-  has chargewatts && [ -f $CW_FLAG ] && log "chargewatts: $([ $aod = 1 ] && echo "lock screen, Always On Display and charging notification show" || echo "lock screen and charging notification show") the charging watts (experimental; if the lock screen, AOD or status bar misbehaves, unpick this)"
+  has chargewatts && [ -f $CW_FLAG ] && log "chargewatts: $([ $aod = 1 ] && echo "lock screen, Always On Display and charging notification show" || echo "lock screen and charging notification show") the charging watts"
   has wifi7icon && [ -f $W7_FLAG ] && log "wifi7icon: a Wi-Fi 7 connection now shows the Wi-Fi 7 status icon (experimental; if the status bar misbehaves, unpick this)"
   return 0
 }
