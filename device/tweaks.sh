@@ -633,6 +633,10 @@ ksect() {
 wlan_up() { [ -e /sys/class/net/wlan0 ] && [ $(( $(cat /sys/class/net/wlan0/flags) & 1 )) = 1 ]; }
 hal_stopped() { [ "$(getprop init.svc.vendor.wifi_hal_legacy)" = stopped ]; }
 hostapd_stopped() { [ "$(getprop init.svc.hostapd)" != running ]; }
+# ap_up: the Mobile Hotspot is running (hostapd, or its interface up)
+ap_up() { ! hostapd_stopped || ip link show swlan0 2>/dev/null | grep -q '[<,]UP[,>]'; }
+# w7_std: " (Wi-Fi standard: ...)" for the log, or nothing when Wi-Fi isn't connected and has no standard to show
+w7_std() { ws_s=$(cmd wifi status 2>/dev/null | grep -oE 'Wi-Fi standard: [^,]*' | head -1); [ -n "$ws_s" ] && echo " ($ws_s)"; }
 wifi_off() { cmd wifi status | grep -q "Wifi is disabled"; }
 sup_stopped() { [ "$(getprop init.svc.wpa_supplicant)" != running ]; }
 sup_running() { [ "$(getprop init.svc.wpa_supplicant)" = running ]; }
@@ -831,7 +835,7 @@ wifi7_check() {
   # Applied again with nothing reloaded, and the supplicant that's running is already the S24's: the check
   # below would say so after its waits, so say it now
   if [ "${AK_LOADED:-0}" = 1 ] && [ "${W7_INI_NEW:-0}" != 1 ] && w7_s24 && cmd wifi status | grep -q "Wifi is enabled"; then
-    log "wifi7: Wi-Fi running with the S24 supplicant ($(cmd wifi status | grep -oE 'Wi-Fi standard: [^,]*' | head -1))"
+    log "wifi7: Wi-Fi running with the S24 supplicant$(w7_std)"
     qk_ok wifi7; return 0
   fi
   # A quick apply (quick_plan) with Wi-Fi off: an earlier apply in this boot saw Wi-Fi come up with the S24 supplicant,
@@ -839,6 +843,13 @@ wifi7_check() {
   # which took up to a minute at every apply.
   if [ $was_off = 1 ] && quick wifi7 && [ "${AK_LOADED:-0}" = 1 ] && [ "${W7_INI_NEW:-0}" != 1 ] && bound $WPAS && bound $INI && wifi_off; then
     qk_ok wifi7; log "wifi7: Wi-Fi is off; it came up with the S24 supplicant at an earlier apply in this boot, so it isn't switched on to check again"
+    return 0
+  fi
+  # With the Mobile Hotspot on, Samsung stops it when Wi-Fi is switched on (a user's Mac on it lost it at an apply,
+  # before the framework restart). The check needs Wi-Fi on, so it waits for an apply with the hotspot off; the S24
+  # supplicant stays bound and is the one that starts when Wi-Fi next does. Not a failure: no fall-back to the S23's.
+  if ap_up; then
+    log "wifi7: the Mobile Hotspot is on, and switching Wi-Fi on to check the S24 supplicant would stop it: left bound (it starts the next time Wi-Fi does), checked at the next apply with the hotspot off"
     return 0
   fi
   wifi_off && cmd wifi set-wifi-enabled enabled
@@ -856,7 +867,7 @@ wifi7_check() {
   fi
   if [ "$(getprop init.svc.wpa_supplicant)" = running ] && cmd wifi status | grep -q "Wifi is enabled" &&
      [ "$(md5 /proc/$(pidof wpa_supplicant)/exe)" = "$(md5 $AIR/wifi7/wpa_supplicant)" ]; then
-    log "wifi7: Wi-Fi running with the S24 supplicant ($(cmd wifi status | grep -oE 'Wi-Fi standard: [^,]*' | head -1))"; qk_ok wifi7
+    log "wifi7: Wi-Fi running with the S24 supplicant$(w7_std)"; qk_ok wifi7
   else
     log "wifi7: warning: Wi-Fi didn't come up with the S24 supplicant; switching back to the S23 one (no MLO)"
     cmd wifi set-wifi-enabled disabled; wait_for 15 wifi_off; wait_for 20 sup_stopped; wifi7_unbind_sup

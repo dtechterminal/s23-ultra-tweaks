@@ -165,7 +165,7 @@ You need:
 3. **Reboot.** DFRoot roots the phone by itself during boot and KernelSU activates the module.
 4. Open **KernelSU** → **Modules** → **S23 Ultra Tweaks** → the page icon. Switch on the features you want and tap **Apply**. To have them come back after every reboot, open **More options** and switch on **Turn features back on after a restart**.
 
-The page greys out tweaks your phone can't take and says why. During the apply, Wi-Fi drops for ~30 s (AirDrop and Wi-Fi 7; if you had Wi-Fi off, it's off again afterwards), and the screen goes black for ~30 s while Android restarts. Android restarts only when something it reads at start has changed, so applying the same picks again in the same boot usually skips it. The page closes during that; a notification says how the apply ended, and the page shows the result when you reopen it: what's on, and why anything isn't. The module's action button (▶) re-applies your saved picks.
+The page greys out tweaks your phone can't take and says why. During the apply, Wi-Fi drops for ~30 s (AirDrop and Wi-Fi 7; if you had Wi-Fi off, it's off again afterwards), and the screen goes black for ~30 s while Android restarts. A running Mobile Hotspot stops with that restart (and with the AirDrop/Wi-Fi 7 driver swap when it runs): turn it on again afterwards. Android restarts only when something it reads at start has changed, so applying the same picks again in the same boot usually skips it. The page closes during that; a notification says how the apply ended, and the page shows the result when you reopen it: what's on, and why anything isn't. The module's action button (▶) re-applies your saved picks.
 
 To remove it: KernelSU → Modules → S23 Ultra Tweaks → Remove, then reboot.
 
