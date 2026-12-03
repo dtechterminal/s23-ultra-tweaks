@@ -3123,6 +3123,52 @@ rambler_off() {   # put Gboard's flag_override.xml back as it was; 0 if it chang
 UN_KEY=tether_force_usb_functions
 UN_FN=/config/usb_gadget/g1/functions/ncm.0
 UN_UNDO=$V/undo/usbncm   # the setting as it was before the first apply
+# The phone's name on the computer: the gadget's product string (Samsung's init.qcom.usb.rc writes SAMSUNG_Android to g1
+# and g2 once, at post-fs-data; nothing rewrites it later) becomes Settings > About phone > Name (the Bluetooth name if
+# that's empty), so macOS calls the network port e.g. "Ankur's S23 Ultra". The host reads it at enumeration, so it
+# shows from the next replug; each apply writes the current name. configfs is RAM: a reboot brings SAMSUNG_Android back.
+# The string the name replaced is kept per gadget in $UN_UNDO.name.<gadget> and written back on undo. Cosmetic: usbncm
+# counts as on whether or not the rename took.
+UN_GADGETS="g1 g2"
+un_name() {   # the name to show; no control characters, at most 126 bytes (the kernel's USB string limit, so also at most
+              # 126 UTF-16 units), cut between characters; 1 if there's none
+  for un_k in "global device_name" "secure bluetooth_name"; do
+    un_s=$(settings get $un_k 2>/dev/null | tr -d '[:cntrl:]')
+    [ -n "$un_s" ] && [ "$un_s" != null ] && break; un_s=
+  done
+  [ -n "$un_s" ] || return 1
+  un_n=0; un_c=0
+  for un_b in $(printf '%s' "$un_s" | od -An -tu1 -v); do
+    { [ $un_b -lt 128 ] || [ $un_b -ge 192 ]; } && un_c=$un_n   # a character starts at this byte
+    [ $un_n -eq 126 ] && { printf '%s' "$un_s" | head -c $un_c; return 0; }
+    un_n=$((un_n+1))
+  done
+  printf '%s' "$un_s"
+}
+un_rename() {   # show the phone's name as the USB product string; always 0
+  un_s=$(un_name) || return 0
+  un_ok=0
+  for un_g in $UN_GADGETS; do
+    un_p=/config/usb_gadget/$un_g/strings/0x409/product; [ -e $un_p ] || continue
+    un_v=$(cat $un_p 2>/dev/null)
+    if [ ! -f $UN_UNDO.name.$un_g ] && [ -n "$un_v" ]; then   # keep the first string replaced, not our own
+      [ "$un_v" = "$un_s" ] && un_v=SAMSUNG_Android   # renamed already with nothing kept: Samsung's init value
+      mkdir -p $V/undo; printf '%s' "$un_v" > $UN_UNDO.name.$un_g
+    fi
+    [ "$un_v" = "$un_s" ] || printf '%s' "$un_s" > $un_p 2>/dev/null
+    [ "$(cat $un_p 2>/dev/null)" = "$un_s" ] && un_ok=1
+  done
+  [ $un_ok = 1 ] && log "usbncm: the phone shows up on computers as \"$un_s\" (after replugging)"
+  return 0
+}
+un_unname() {   # put the product strings back as they were
+  for un_g in $UN_GADGETS; do
+    [ -f $UN_UNDO.name.$un_g ] || continue
+    un_p=/config/usb_gadget/$un_g/strings/0x409/product
+    [ -e $un_p ] && printf '%s' "$(cat $UN_UNDO.name.$un_g)" > $un_p 2>/dev/null
+    rm -f $UN_UNDO.name.$un_g
+  done
+}
 un_tether() { dumpsys tethering 2>/dev/null | grep -m1 -o 'mUsbTetheringFunction: [A-Z]*' | cut -d' ' -f2; }
 un_ifname_ok() { case "$(cat $UN_FN/ifname 2>/dev/null)" in ncm*) return 0 ;; esac; return 1; }
 un_on() { [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ] && un_ifname_ok; }
@@ -3138,7 +3184,7 @@ un_ifname() {   # the NCM interface must be called ncm<N> (Tethering's regex); 0
 }
 usbncm_apply() {
   un_ifname || { log "usbncm: skipped: the NCM interface is $(cat $UN_FN/ifname 2>/dev/null) and can't be renamed to ncm0 while it's in use; unplug the cable and apply again, or reboot"; return 1; }
-  [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ] && [ "$(un_tether)" = NCM ] && { log "usbncm: on (USB tethering uses NCM)"; return 0; }
+  [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ] && [ "$(un_tether)" = NCM ] && { log "usbncm: on (USB tethering uses NCM)"; un_rename; return 0; }
   [ -f $UN_UNDO ] || { mkdir -p $V/undo; settings get global $UN_KEY > $UN_UNDO 2>/dev/null; }
   dumpsys tethering 2>/dev/null | grep -q '^ *rndis[0-9]* - TetheredState' && un_was=1 || un_was=0
   settings put global $UN_KEY 1
@@ -3148,6 +3194,7 @@ usbncm_apply() {
   fi
   [ $un_was = 1 ] && log "usbncm: USB tethering was on over RNDIS; Android stopped it: turn it on again to tether over NCM"
   log "usbncm: on; plug in the Mac, then Settings > Connections > Mobile Hotspot and Tethering > USB tethering (the switch then greys out with a MirrorLink note while NCM is on; unplug to stop)"
+  un_rename
 }
 un_off() {   # put the setting back as it was; 0 if it changed
   c=1
@@ -3159,6 +3206,7 @@ un_off() {   # put the setting back as it was; 0 if it changed
   elif [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ]; then settings delete global $UN_KEY >/dev/null 2>&1; c=0; fi
   # an interface the kernel hasn't made yet gets its default name back; a made one keeps ncm0 until a reboot (harmless)
   [ "$(cat $UN_FN/ifname 2>/dev/null)" = 'ncm%d' ] && echo 'usb%d' > $UN_FN/ifname 2>/dev/null
+  un_unname   # cosmetic: doesn't count as a change
   return $c
 }
 
@@ -4428,7 +4476,7 @@ status)
   echo "natroam:  $([ -s $NROAM ] && echo "on ($(grep -c . $NROAM) SIM override(s))" || echo off)"
   echo "highlights: $(is_on highlights && echo "on (notification priority and summaries)" || echo off)"
   echo "rambler:  $(rambler_on && echo "on (Gboard flag overrides)" || echo off)"
-  echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none))"
+  echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none), USB name \"$(cat /config/usb_gadget/g1/strings/0x409/product 2>/dev/null)\")"
   echo "dual5g:   $([ -f $D5G/applied ] && echo "on (modem msim_plmns:$(cat $D5G/applied))" || echo off)$([ -f $D5G/stock/global_defines.xml ] && echo "; original backed up in $D5G/stock")"
   ;;
 cleanup)
