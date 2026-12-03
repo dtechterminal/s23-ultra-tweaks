@@ -381,11 +381,25 @@ Now Brief fetches its News card only when all of these hold:
 - The phone is online.
 - The SIM's country is on Samsung's list. The list comes from `news.ureca-lab.com/ai-brief/supported-country`
   and has 110 countries, India, Canada, the US, the UK and most of Europe among them.
+- You've accepted **Top news** in *Now Brief settings > Share personal information*. Without that
+  consent the card stays empty, even when everything above holds (reported on Now Brief 7.4.02.1, #96).
 
 `nowbriefnews` installs Samsung News from the Galaxy Store, the same file the Store would install, with
 the Store as its installer so the Store keeps it updated. It keeps the app only if it has the same
 Samsung signature as Now Brief. Nothing in Now Brief is changed or patched. Tested on an S918W (Indian
 SIM): Now Brief logged `[News] isNewsSupported: true` and showed five top stories.
+
+- **Now Brief 7.4 and newer don't show News with this tweak (#96).** That test used the Now Brief that
+  `galaxyai` binds (7.3.30.13). Now Brief 7.4 (a Galaxy Store update, which runs instead of the bound
+  copy) also needs its `SUPPORT_TABOOLA_NEWS_CARD` switch, and that switch is on only with
+  `COMMON_CONFIG_AI_VERSION` 20271 or higher. The module sets 20263 and won't raise it: the value is read
+  by every app, and a user who set 20271 got crashes and a reboot. So on 7.4 the card, its consent screen
+  and the News custom card stay hidden, while the module's status still shows `nowbriefnews` as on. One
+  thing to try (untested): *Settings > Apps > Now Brief > ⋮ > Uninstall updates*, then reboot, so the
+  `galaxyai` build runs again.
+- **Ad blockers:** on 7.4 the News card comes from Taboola. A hosts-based blocker has to allow
+  `api.taboola.com`, `images.taboola.com` and `cdn.taboola.com`. Otherwise Now Brief can't map the
+  country (`getAccountName: unsupported country=…`) and the card stays empty (reported on #96).
 
 - **Audio Brief needs no tweak.** It's a Now Brief setting: *Now Brief settings > Show Audio Brief
   button*, off by default. Now Brief shows that setting only when Galaxy AI supports the phone's
