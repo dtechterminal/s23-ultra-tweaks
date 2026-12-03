@@ -2,7 +2,8 @@
 
 ## v1.8.19
 
-- **Docs: applies and soft reboots close together can trip Android's Rescue Party** (README, Known limitations; AGENTS.md). Each framework restart counts as a boot for its boot-loop check, and once it has stepped in, one more restart can reboot the phone, which drops DFRoot's temporary root. `setprop persist.sys.disable_rescue true` switches it off while you experiment. Seen on an S918U1.
+- **Docs: three more dead ends** (AGENTS.md, Known dead ends), each tried on an S918U1: 24 MP in Photo mode (no MidHighres stream or sensor mode in the S23's camera HAL), Samsung Memory (needs One UI 9.5 and a SpacClient service the S23 lacks), and Dual recording in Video, 120 fps on the zoom lenses in Pro video and APV (the camera provider aborts, request errors, a ClassCastException in Camera's settings). README gains a short *Explored and dropped* section.
+- **Docs: applies and soft reboots close together can trip Android's Rescue Party** (README, Known limitations; AGENTS.md). Each framework restart counts as a boot for its boot-loop check, and once it has stepped in, one more restart can reboot the phone, which drops DFRoot's temporary root. `setprop persist.sys.disable_rescue true` switches it off while you experiment. Seen on an S918U1; on S918U1UEU8GZIF and S918WVLU8GZIF it never factory-resets the phone (`ro.config.crashrecovery.disable_factory_reset=true`).
 
 ## v1.8.18
 
