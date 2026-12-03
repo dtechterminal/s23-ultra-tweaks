@@ -3,6 +3,8 @@
 ## v1.8.19
 
 - **New `camlab` tweak (Camera lab), experimental.** Camera switches newer models turn on in `camera-feature.xml` that the S23's own Samsung Camera 17.0.00.43 has code for, each off by default in the app (`e5/f`): Super steady and Night hyperlapse in Hyperlapse, and Camera Assistant's DOF adapter correction. Tested on an S918U1 by driving the camera over adb: both Hyperlapse options record valid HEVC clips (FHD with Super steady, UHD at night). The first test build also had Dual recording in Video, 120 fps on the 3×/10× in Pro video and an `apv` tweak (Pro video's APV with Android's APV encoder turned on); all three crash on the S23 and were dropped. A switch named in `/data/adb/s23tweaks/camlab-skip.txt` is left out.
+- **Docs: three more dead ends** (AGENTS.md, Known dead ends), each tried on an S918U1: 24 MP in Photo mode (no MidHighres stream or sensor mode in the S23's camera HAL), Samsung Memory (needs One UI 9.5 and a SpacClient service the S23 lacks), and Dual recording in Video, 120 fps on the zoom lenses in Pro video and APV (the camera provider aborts, request errors, a ClassCastException in Camera's settings). README gains a short *Explored and dropped* section.
+- **Docs: applies and soft reboots close together can trip Android's Rescue Party** (README, Known limitations; AGENTS.md). Each framework restart counts as a boot for its boot-loop check, and once it has stepped in, one more restart can reboot the phone, which drops DFRoot's temporary root. `setprop persist.sys.disable_rescue true` switches it off while you experiment. Seen on an S918U1; on S918U1UEU8GZIF and S918WVLU8GZIF it never factory-resets the phone (`ro.config.crashrecovery.disable_factory_reset=true`).
 
 ## v1.8.18
 
