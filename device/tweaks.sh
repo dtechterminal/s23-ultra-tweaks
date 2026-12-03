@@ -206,7 +206,7 @@ HIST=/dev/s23tweaks.history   # every apply's lines since boot (tweaks.log holds
 # someone else's and leave them on (a camera driver restart then found no driver). Applying waits for the reboot.
 REMOVED=/dev/s23tweaks_removed
 REMOVED_MSG="the module was removed earlier in this boot and that install's changes are still mounted; reboot, then apply"
-# The framework restart (the ~30 s black screen) is decided in one place in apply, from one mark, $RST_OWED.
+# The framework restart (the ~20 s black screen) is decided in one place in apply, from one mark, $RST_OWED.
 # Every apply used to restart the framework when a tweak that needs it was picked, changed or not: the steps
 # said "ran", not "changed". Now:
 #  - a step that is about to change something the framework reads only when it starts (a mount in /system,
@@ -4114,7 +4114,7 @@ ril_settle() {
 }
 restart_framework() {
   ril_settle
-  old=$(pidof system_server); log "restarting the Android framework (screen goes black for ~30 s)"
+  old=$(pidof system_server); log "restarting the Android framework (screen goes black for ~20 s)"
   sync
   setprop ctl.restart zygote
   n=600; until p=$(pidof system_server) && [ -n "$p" ] && [ "$p" != "$old" ] && pm path android >/dev/null 2>&1; do

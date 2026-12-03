@@ -346,7 +346,7 @@ case " $picked " in *" airdrop "*) info "Wi-Fi (and the hotspot) drop for ~30 s 
 case " $picked " in *" callscreen "*) info "Call screening installs Samsung Language Core as an app update; unlike the rest, a reboot doesn't remove it." ;; esac
 case " $picked " in *" nowbriefnews "*) info "Now Brief news installs Samsung News from the Galaxy Store (needs internet); a reboot doesn't remove it, unpicking does." ;; esac
 if [ $needs_dl = 1 ]; then info "The phone downloads the files of the tweaks that need them from GitHub first (needs internet; Wi-Fi recommended)."; fi
-info "The screen goes black for ~30 s while Android restarts its framework. Don't unplug the phone."
+info "The screen goes black for ~20 s while Android restarts its framework. Don't unplug the phone."
 yesno "Continue?" y || exit 0
 # Autostart: Enter keeps what the phone has now. A phone without saved picks hasn't been asked yet: on.
 if [ -n "${S23T_AUTO:-}" ]; then auto=$S23T_AUTO
@@ -506,7 +506,7 @@ case " $picked " in *" dual5g "*) info "Dual SIM 5G: the modem restarts once (~1
 case " $picked " in *" india "*) info "India config: the phone reports itself as the Indian model so Samsung Wallet India (UPI) and the 6 GHz hotspot work. If Samsung Wallet still says 'not supported', clear its storage (Settings > Apps > Samsung Wallet > Storage > Clear data) and reopen it." ;; esac
 if [ "$auto" = on ]; then
   info "At each boot DFRoot roots the phone by itself and the tweaks re-apply about a minute later (the screen"
-  info "goes black for ~30 s once). A notification says when they're on. To stop: run this again and answer n."
+  info "goes black for ~20 s once). A notification says when they're on. To stop: run this again and answer n."
 else
   info "All of this lasts until the next reboot. Run this again after a reboot (it offers your last picks)."
 fi
