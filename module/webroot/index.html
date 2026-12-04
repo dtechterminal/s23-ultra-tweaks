@@ -725,7 +725,7 @@ function applyTheme(seedText, style) {
 
     <section class="help" aria-labelledby="help-h">
       <div class="help-head"><span class="ico" data-icon="bug_report"></span><h2 id="help-h">Something not working?</h2></div>
-      <p>Make a bug report right after it happens (within an hour or so). The module keeps a log of the last hour or more, so you don't need to record anything first. Attach the file to a GitHub issue or the XDA thread.</p>
+      <p>Make a bug report soon after it happens (within a few hours). The module keeps a log of the last few hours, so you don't need to record anything first. Attach the file to a GitHub issue or the XDA thread.</p>
       <div><button class="btn" id="report" type="button">Make a bug report</button></div>
     </section>
 
@@ -2363,7 +2363,7 @@ async function onReport(e) {
   if (r2.errno !== 0) { showError("The bug report is saved as " + file + ", but couldn't be shown here", r2); return; }
   const text = r2.stdout.replace(/\s+$/, "").slice(0, ISSUE_CHARS);
   const body = h("div", {},
-    h("p", { text: "Saved as " + file + ". It lists your phone model and firmware, which tweaks are on and why others aren't offered, the camera and feature settings the tweaks change, the last apply log, recent crash summaries, and the AirDrop, Wi-Fi and crash lines from the last hour or more of the phone's log. Serial number, email and MAC addresses, long numbers and quoted names are left out." }),
+    h("p", { text: "Saved as " + file + ". It lists your phone model and firmware, which tweaks are on and why others aren't offered, the camera and feature settings the tweaks change, the last apply log, recent crash summaries, and the AirDrop, Wi-Fi and crash lines from the last few hours of the phone's log. Serial number, email and MAC addresses, long numbers and quoted names are left out." }),
     h("p", { class: "small", text: "Attach the file in a new issue at " + ISSUES_URL + " or wherever you're reporting, with what you expected and what happened. Copy text takes what is shown below: the report without its recorded log, short enough to paste into a GitHub issue. The recorded log is only in the file." }),
     h("pre", { text }));
   if (!(await confirmDialog({ title: "Bug report ready", body, ok: "Copy text" }))) return;

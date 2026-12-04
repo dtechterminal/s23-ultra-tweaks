@@ -332,15 +332,22 @@ pkg_code() {
 cf_ok() { case "$CF_OK" in 1) return 0 ;; 0) return 1 ;; esac; grep -q '</resources>' $CF 2>/dev/null; }
 ff_ok() { case "$FF_OK" in 1) return 0 ;; 0) return 1 ;; esac; grep -q '</SecFloatingFeatureSet>' $FF 2>/dev/null; }
 running() { ps -A -o ARGS | grep -q "[t]weaks.sh $1"; }
-# The recorder keeps the recent Android log (Info and up, 8 files of 4 MB) and the kernel's Wi-Fi/AirDrop
-# lines in $REC, so a report made after something went wrong already holds what happened: no timed test
-# needed. Root-only files; the report takes filtered, masked lines from them. A busy phone logs ~450 KB a
-# minute at Info; the five UI tags silenced in REC_QUIET are a quarter of that, so 32 MB keeps 1.5 h or so.
+# The recorder keeps the recent Android log (8 files of 4 MB) and the kernel's Wi-Fi/AirDrop lines in $REC, so
+# a report made after something went wrong already holds what happened: no timed test needed. Root-only files;
+# the report takes filtered, masked lines from them. It keeps Warning and up, and Info only from the tags the
+# report reads at Info (REC_KEEP: Nearby, Quick Share, Mosey and the activity events). At Info for every tag a
+# busy S918W logged ~1.9 MB a minute, mostly Play services, so 32 MB held 10-20 minutes and the phone wrote
+# ~100 MB an hour; with REC_KEEP it's ~9 times less. Tags with a colon in them (ShareLive:QuickShare) can't be
+# named in a logcat filter: their Warning lines are kept, their Info lines only by airdrop-test.
 # It starts at boot when there are saved picks, at every apply and at a report. The file $V/no-recorder turns it
 # off: nothing starts it then, and the next apply or report stops one that's running.
 REC=$V/rec
-REC_CONF="4096 7"
+REC_CONF="4096 7 keep"   # size KB, files, filter version (a change restarts the recorder and clears old files)
 REC_QUIET="View:S SurfaceFlinger:S NotifHistoryProto:S FASModelGlobal:S power_partial_wake_state:S"
+REC_KEEP="NearbySharing:I NearbyMediums:I NearbyDiscovery:I NearbyConnections:I NearbyPresence:I QuickShare:I MCFQS:I
+  mosey_server:I mosey_daemon:I am_proc_start:I am_proc_died:I am_crash:I am_anr:I am_focused:I wm_on_create_called:I
+  wm_on_resume_called:I wm_create_activity:I wm_restart_activity:I wm_resume_activity:I"
+for rk in A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; do REC_KEEP="$REC_KEEP Mosey.$rk:I"; done   # the Mosey app's tags
 REC_LOCK=/dev/s23tweaks_rec.lock   # holds the running recorder's pid (see "recorder")
 rec_off() { [ -e $V/no-recorder ]; }
 # daemon_kill NAME...: end the helper daemons of those names (loop, moseyheal, recorder...), each with everything
@@ -4753,16 +4760,22 @@ recorder)
   echo $$ > $REC_LOCK/pid; sleep 1; [ "$(cat $REC_LOCK/pid 2>/dev/null)" = $$ ] || exit 0
   # logcat rotates its own files (-r KB, -n count). It's restarted if it ever ends; -T 1 then starts at
   # the newest line instead of copying the whole buffer in again.
-  mkdir -p $REC; chmod 700 $REC; t=""; echo "$REC_CONF" > $REC/conf; set -- $REC_CONF
-  ( while true; do logcat -b main,system,events,crash -v threadtime $t -f $REC/log -r $1 -n $2 '*:I' $REC_QUIET 2>/dev/null; t="-T 1"; sleep 10; done ) &
+  # Files from another filter or size are dropped, so the report never mixes them in.
+  mkdir -p $REC; chmod 700 $REC; t=""
+  [ "$(cat $REC/conf 2>/dev/null)" = "$REC_CONF" ] || rm -f $REC/log $REC/log.*
+  echo "$REC_CONF" > $REC/conf; set -- $REC_CONF
+  ( while true; do logcat -b main,system,events,crash -v threadtime $t -f $REC/log -r $1 -n $2 '*:W' $REC_KEEP $REC_QUIET 2>/dev/null; t="-T 1"; sleep 10; done ) &
   # kfollow waits for new kernel lines (no polling); only Wi-Fi/AirDrop ones are kept, trimmed to ~1 MB.
   # The time in front of a line is read once a second at most (rs: the uptime second it was read in; reading the
   # uptime starts no program), where every line used to start a date of its own.
   kf_pick
   while true; do
     kf_t=$(cut -d. -f1 /proc/uptime)
-    kfollow | grep --line-buffered -iE 'wonder|awdl|llw|wlan|cnss|firmware|mosey' |
-      grep --line-buffered -vE 'Runtime (suspend|resume)|PCI link|MHI state' | {
+    # One awk picks the lines (it was two greps). Left out: the Wi-Fi chip's power-state chatter, which on the S918W was
+    # most of what matched (PCIe DRV suspend, wake-up reasons, stay awake/relax), and says nothing about AirDrop.
+    kfollow | awk 'tolower($0) ~ /wonder|awdl|llw|wlan|cnss|firmware|mosey/ &&
+        !/Runtime (suspend|resume)|PCI link|MHI state|PCIe DRV suspend|WLAN triggered wakeup|PM (stay awake|relax)|Get IRQ number|irq_count/ {
+        print; fflush() }' | {
         n=0; rs=""; while IFS= read -r l; do
           read -r ru rx < /proc/uptime; ru=${ru%.*}
           [ "$ru" = "$rs" ] || { rs=$ru; rd=$(date '+%m-%d %H:%M:%S'); }
@@ -5105,7 +5118,7 @@ report)
       / AndroidRuntime: FATAL EXCEPTION/ { b++; pid[b] = $3; n[b] = 0 }
       b && $3 == pid[b] && $6 ~ /^AndroidRuntime/ { if (n[b]++ < 40) t[b] = t[b] $0 "\n" }
       END { for (i = (b > 3 ? b - 2 : 1); i <= b; i++) printf "%s\n", t[i] }' | cut -c1-300
-    sec "recorded log (the module's recorder keeps the last hour or more; names in quotes masked)"
+    sec "recorded log (the module's recorder keeps hours of warnings and AirDrop/Quick Share lines; names in quotes masked)"
     if [ -z "$(rec_files)" ]; then
       if rec_off; then echo "nothing recorded: the recorder is turned off ($V/no-recorder)"
       else echo "nothing recorded yet: the recorder starts at boot and at every apply (started now; the next report will have it)"; fi
