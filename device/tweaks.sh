@@ -35,7 +35,7 @@
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed  (see docs/GUIDE.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed nosecure  (see docs/GUIDE.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage
@@ -70,8 +70,8 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # or two while it follows an apply (it used to run a whole probe for the one answer), so it's answered here,
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
-STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps lmkfix"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed"
+STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps lmkfix nosecure"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed nosecure"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -3473,6 +3473,34 @@ un_off() {   # put the setting back as it was; 0 if it changed
   return $c
 }
 
+# ---------- nosecure: screenshots everywhere ----------
+# Screenshots, screen recording and Circle to Search in apps that block them (FLAG_SECURE). Android's own developer
+# switch, nothing patched: WindowState.isSecureLocked() returns false first thing while
+# WindowManagerService.mDisableSecureWindows is set, so no window gets a secure surface (FLAG_SECURE, and the
+# Knox/admin capture policies checked after it). The window manager copies the secure setting disable_secure_windows
+# into that field when the setting changes, but only if ro.debuggable is 1 at that moment
+# (SettingsObserver.updateDisableSecureWindows reads it each time). So: ro.debuggable 1 for about a second, flip the
+# setting, wait until dumpsys shows the field on, put ro.debuggable back, and set the setting back to 0 (ignored now
+# that ro.debuggable is 0 again, so the field stays on and the settings database stays stock). It lasts until
+# system_server restarts; the apply sets it again after its own framework restart, and the boot apply at every boot.
+nsec_on() { dumpsys window windows 2>/dev/null | grep -q 'mDisableSecureWindows=true'; }
+nsec_known() { dumpsys window windows 2>/dev/null | grep -q 'mDisableSecureWindows='; }
+nsec_set() {   # nsec_set 1|0: turn the window manager's field on or off
+  RP=/data/adb/ksu/bin/resetprop; [ -x $RP ] || { log "nosecure: KernelSU resetprop not found; skipped"; return 1; }
+  nsec_dbg=$(getprop ro.debuggable); [ -n "$nsec_dbg" ] || nsec_dbg=0
+  $RP ro.debuggable 1 || { log "nosecure: couldn't set ro.debuggable; skipped"; return 1; }
+  settings put secure disable_secure_windows $((1 - $1)); settings put secure disable_secure_windows $1   # a change, so the observer runs
+  n=15; while [ $n -gt 0 ]; do if [ $1 = 1 ]; then nsec_on && break; else nsec_on || break; fi; sleep 0.2; n=$((n - 1)); done
+  $RP ro.debuggable $nsec_dbg
+  settings delete secure disable_secure_windows >/dev/null 2>&1   # it was unset; the field keeps its value
+  [ $n -gt 0 ]
+}
+nosecure_apply() {
+  nsec_on && { log "nosecure: on (apps can't block screenshots)"; return 0; }
+  if nsec_set 1; then log "nosecure: on; apps can no longer block screenshots, screen recording or Circle to Search (until a reboot; set again at boot)"
+  else log "nosecure: the window manager didn't take the switch; apps can still block screenshots"; return 1; fi
+}
+
 # ---------- lmkfix: fewer background apps killed ----------
 # Samsung's lmkd (One UI 7 and later) kills cached apps when a memory watermark is breached and swap is "low". The
 # low line comes from RAM Plus (sys.lmk.slmk_16up_swap_used_threshold_kb: 90% of RAM Plus in use, so 40-46% of swap
@@ -4366,6 +4394,9 @@ why_not() {
       grep -qs 'sys.usb.config=ncm' /vendor/etc/init/hw/*.rc /vendor/etc/init/*.rc ||
         { echo "this firmware's USB init scripts don't set up an NCM gadget (sys.usb.config=ncm)"; return; }
       [ -n "$(un_tether)" ] || echo "this phone's Tethering module can't do USB tethering over NCM (no tether_force_usb_functions)" ;;
+    nosecure)
+      [ -x /data/adb/ksu/bin/resetprop ] || { echo "needs KernelSU's resetprop"; return; }
+      nsec_known || echo "this firmware's window manager has no disable_secure_windows switch" ;;
     lmkfix) grep -qs ro.lmk.swap_compression_ratio /system/bin/lmkd || echo "this phone's lmkd has no swap_compression_ratio setting"
             [ -x /data/adb/ksu/bin/resetprop ] || echo "needs KernelSU's resetprop" ;;
     callscreen)
@@ -4474,6 +4505,7 @@ is_on() {
     rambler) rambler_on ;;
     usbncm) un_on ;;
     lmkfix) lmk_on ;;
+    nosecure) nsec_on ;;
     netspeed) ns_on ;;
     *) return 1 ;;
   esac
@@ -4739,6 +4771,8 @@ $CF_PROFPS"
     elif hidemnt_running; then hidemnt_stop; log "hideksu: app mount-hiding stopped (not picked)"; fi
   fi
   has hotspot6g && hotspot6g_post   # only after the override (hotspot6g_pre): it loads with the restart
+  if has nosecure; then nosecure_apply   # after the framework restart, which clears it
+  elif nsec_on; then nsec_set 0 && log "nosecure: not picked; apps can block screenshots again"; fi
   # A patched SystemUI that keeps crashing must not stay bound, or be bound again at every boot: it counts as
   # live once SystemUI has kept one pid for 10 s.
   cw_settle
@@ -4992,6 +5026,7 @@ status)
   echo "rambler:  $(rambler_on && echo "on (Gboard flag overrides)" || echo off)"
   echo "apple ph: $(ah_on && echo on || echo off) (hotspot $(ah_live && echo sends || echo "doesn't send") the element; $AH_PROP $(/data/adb/ksu/bin/resetprop $AH_PROP 2>/dev/null | grep . || echo unset))"
   echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none), USB name \"$(cat /config/usb_gadget/g1/strings/0x409/product 2>/dev/null)\")"
+  echo "nosecure: $(nsec_on && echo "on (apps can't block screenshots)" || echo off)"
   echo "lmkfix:   $(lmk_on && echo on || echo off) (lmkd swap_compression_ratio $(lmk_eff), swap low line $(getprop sys.lmk.slmk_16up_swap_used_threshold_kb | grep . || echo "?") kB used)"
   echo "netspeed: $(ns_on && echo on || echo off) ($NS_KEY $(settings get system $NS_KEY 2>/dev/null))"
   echo "dual5g:   $([ -f $D5G/applied ] && echo "on (modem msim_plmns:$(cat $D5G/applied))" || echo off)$([ -f $D5G/stock/global_defines.xml ] && echo "; original backed up in $D5G/stock")"

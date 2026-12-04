@@ -41,6 +41,7 @@ Send photos and files to and from iPhones, iPads and Macs, straight from Quick S
 - **Battery health and cycle count** in Settings
 - **Charging watts** on the lock screen, plus what's slowing the charge (*phone warm*, *25 W charger*…)
 - **Fewer app reloads**: apps you switch back to stay open instead of starting over
+- **Screenshots everywhere**: screenshots, screen recording and Circle to Search in apps that block them
 - **Watch battery fix**, and **louder VoIP calls**
 
 ### 📱 SIMs and carriers
