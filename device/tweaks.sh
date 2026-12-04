@@ -35,7 +35,7 @@
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot  (see README.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot  (see docs/GUIDE.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage

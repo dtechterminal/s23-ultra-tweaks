@@ -109,7 +109,7 @@ esac
 # ---- the tweaks ----
 # Grouped in categories. A category letter picks every available tweak in it.
 # One line per tweak, in menu order: id|category|gate|opt-in|description (no "|" in the description).
-#   The number in the menu is the line's position here, and the README uses those numbers: add new
+#   The number in the menu is the line's position here, and docs/GUIDE.md uses those numbers: add new
 #   tweaks at the end.
 #   gate    "-", or the name of the can_<gate>/why_<gate> pair below that says whether this phone can
 #           take the tweak (used only when the phone's tweaks.sh can't say so itself, see "probe")

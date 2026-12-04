@@ -1,6 +1,6 @@
 # Porting s23-ultra-tweaks to another firmware (guide for coding agents)
 
-This file is for an AI coding agent (or a person) rebuilding these tweaks for a Galaxy S23 Ultra whose firmware isn't the one supported here. Read `README.md` first for what each tweak does.
+This file is for an AI coding agent (or a person) rebuilding these tweaks for a Galaxy S23 Ultra whose firmware isn't the one supported here. Read `docs/GUIDE.md` first for what each tweak does (`README.md` is the short overview).
 
 The release is built and tested for exactly one setup:
 
@@ -118,7 +118,7 @@ For a new firmware, diff `/work/s23/vendor/qcom/opensource/wlan/platform/inc/cns
 
 ### 6. Build
 
-See README → "Building the kernel modules". Afterwards check `strings X.ko | grep vermagic` against `uname -r`.
+See docs/GUIDE.md → "Building the kernel modules". Afterwards check `strings X.ko | grep vermagic` against `uname -r`.
 
 ### 7. Test on the phone, in this order
 
@@ -206,7 +206,7 @@ Not built by CI yet: the kernel modules and airdrop's `moseyrun`, `pbflag` and `
 1. **Payloads first.** A changed download gets a new file name (`-2`, `-3`, …): released module versions keep downloading the name they pin. CI builds it from its recipe (see "Payloads" under "Contributions and CI"); never build or upload one by hand. Test the CI-built artifact on a phone, then put the `PAYLOADS` line CI printed into `device/tweaks.sh` and push it to `main`: the `payloads` workflow uploads the file to the `payloads-<firmware>` release (a pre-release, so it never becomes Latest). Wait for that upload before step 3, whose check compares every `PAYLOADS` line with the release.
 2. **Notes.** Write the `## vX.Y.Z` section at the top of `CHANGELOG.md` and the `- **vX.Y.Z**: ...` bullet at the top of the README's "What's new". Commit everything; the tree must be clean.
 3. **`tools/release.sh vX.Y.Z`.** It refuses a dirty tree, ignored files in `module/webroot` or `device/files`, an existing tag (local or on origin), a versionCode not above every released one, and missing notes. It writes the version into `module/module.prop` (version, and versionCode = X*1000 + Y*100 + Z), `module/update.json` (version, versionCode, zipUrl) and `install.sh` (`VERSION=`), runs `python3 -I tools/check.py --release` and builds `out/s23-ultra-tweaks-vX.Y.Z.zip` with `module/build.sh`, plus the release notes next to it. If a check or the build fails, it puts the version files back.
-   - `check.py --release` runs every check (no CR line endings; shell syntax under bash, sh and dash; Python syntax; tweak IDs across the files; the tables `install.sh` copies; the version in five places; README item numbers against the installer's menu; the SystemUI hook fixtures) and compares each `PAYLOADS` line with the payloads release's files by name and SHA-256, in one read-only `gh api` call. Without `--release` it skips the network and lets the notes name the next version. `module/build.sh` runs it too.
+   - `check.py --release` runs every check (no CR line endings; shell syntax under bash, sh and dash; Python syntax; tweak IDs across the files; the tables `install.sh` copies; the version in five places; the guide's (docs/GUIDE.md) item numbers against the installer's menu; the SystemUI hook fixtures) and compares each `PAYLOADS` line with the payloads release's files by name and SHA-256, in one read-only `gh api` call. Without `--release` it skips the network and lets the notes name the next version. `module/build.sh` runs it too.
 4. **By hand, as release.sh prints them:** commit the version bump (nothing to commit when the version was already set); push to a branch that is not `main` (phones poll `main`'s `module/update.json`, which must not name a zip before it exists); create the release and its tag from that branch as a normal release marked **Latest**, with the zip attached (`gh release create vX.Y.Z <zip> --target release-vX.Y.Z --latest --title vX.Y.Z --notes-file <notes>`); check that the zipUrl answers 200; only then fast-forward `main` and delete the release branch. The tag also starts the `release` job in `.github/workflows/build.yml`, which replaces the attached zip with the one CI built from source.
 
 Never publish a module release as a pre-release: the README links to `releases/latest`, which skips pre-releases. Don't attach payload files to the module release.
