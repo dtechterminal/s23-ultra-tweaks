@@ -1930,8 +1930,9 @@ keep_restore() {
 # has. The stock folder comes from a non-recursive bind of /system (the system mount without anything mounted inside
 # it), made private so the overlays mounted on /system/<folder> later don't propagate into it. $T24 is made private
 # before that bind (tlayer, and here for a $T24 an older version mounted), so the bind never propagates to apps' mount
-# namespaces: a bind of /system under /dev is a line root detectors look for. Like the layers that use it as their
-# lowest lowerdir, $SB stays mounted until the reboot: nothing unmounts or deletes $T24 (cleanup removes only $V).
+# namespaces: a bind of /system under /dev is a line root detectors look for. And $SB isn't left mounted: layers_mount
+# detaches it once the overlays are on (they keep private clones of their lower layers). Nothing unmounts or deletes
+# $T24 itself (cleanup removes only $V).
 is_shared() { awk -v p="$1" '$5 == p' /proc/self/mountinfo | tail -n 1 | grep -q ' shared:'; }
 mk_private() {   # mk_private <mount point>: 0 when the top mount there is no longer shared
   for bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox; do [ -x $bb ] && { $bb mount --make-private $1 2>/dev/null; break; }; done
@@ -1983,6 +1984,11 @@ layers_mount() {
     keep_restore
     log "layer on /system/$d$flat: $(cd $LD/$d && find . -type f | sed 's|^\./||' | tr '\n' ' ')"
   done
+  # Overlayfs takes its own private clone of every lower layer when it mounts, so the bind of /system is no longer
+  # needed once the overlays are on: detach it before the framework restart. Zygote has its own mount namespace,
+  # copied from init's when it starts, and every app gets a copy of zygote's: a bind still there at the restart would
+  # show up in every app started after it (private only stops later mounts from propagating). sys_base makes it again.
+  [ -n "${SB:-}" ] && grep -qF " $SB " /proc/self/mountinfo && umount -l $SB 2>/dev/null
   [ -f $LD.binds ] && while read src dst; do
     case "$dst" in /system/lib64/*) ty=system_lib_file ;; *) ty=system_file ;; esac
     pbind "$src" "$dst" $ty
