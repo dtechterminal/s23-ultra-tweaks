@@ -35,10 +35,12 @@ Send photos and files to and from iPhones, iPads and Macs, straight from Quick S
 - **Adaptive color tone**: colours follow the room light
 - **Always On Display** with your lock screen wallpaper, and brightness that follows the room
 - **Weather effects** on your lock screen: rain, snow, fog or sun over your own photo
+- **Network speed** in the status bar
 
 ### 🔋 Battery and everyday
 - **Battery health and cycle count** in Settings
 - **Charging watts** on the lock screen, plus what's slowing the charge (*phone warm*, *25 W charger*…)
+- **Fewer app reloads**: apps you switch back to stay open instead of starting over
 - **Watch battery fix**, and **louder VoIP calls**
 
 ### 📱 SIMs and carriers

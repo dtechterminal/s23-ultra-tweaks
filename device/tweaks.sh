@@ -35,7 +35,7 @@
 #         camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein
 #         callscreen tenbit hideksu weather wideflash
 #         prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage
-#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot  (see docs/GUIDE.md; the categories they're grouped in are in install.sh and the WebUI)
+#         anamorphic profps uhd60lenses dual5g nronly natroam rambler wearretry chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed  (see docs/GUIDE.md; the categories they're grouped in are in install.sh and the WebUI)
 #
 # Nothing here writes to a partition. Every change is a module load, an overlay, a bind mount or a
 # runtime setting, so a reboot always returns the phone to stock. The files themselves stay on storage
@@ -46,8 +46,9 @@
 # which installs Samsung Language Core as an ordinary app (undo: pm uninstall <package>), and weather,
 # which installs a 12 KB AI Core stub app and turns Samsung's live wallpaper app back on if it was off,
 # natroam, which writes a carrier config override file in the Phone app's storage (removed on undo),
-# rambler, which writes Gboard's local flag override file (the original is put back on undo), and usbncm, which sets
-# Android's global setting tether_force_usb_functions (deleted on undo).
+# rambler, which writes Gboard's local flag override file (the original is put back on undo), usbncm, which sets
+# Android's global setting tether_force_usb_functions (deleted on undo), lmkfix, which sets lmkd's device_config
+# swap_compression_ratio, and netspeed, which sets Settings.System network_speed (both put back as they were on undo).
 # dual5g is the one change inside the modem: it edits one policy file in the modem's own storage (EFS),
 # which stays across reboots and module removal until it's put back. The original is backed up before
 # the first write (state folder and Download/s23tweaks-modem-backup); un-picking dual5g, removing the
@@ -70,7 +71,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -943,7 +944,7 @@ apps_job() {
   elif wx_stub; then pm uninstall $WX_PKG >/dev/null 2>&1 && log "weather: not picked; AI Core stub uninstalled"; fi
   has airdrop || wr_step   # with airdrop it's gms_job's: one writer of Play services' database at a time
 }
-# net_job: the mobile network and tethering settings. nronly's and natroam's carrier files are read by the framework
+# net_job: the mobile network and tethering settings, and lmkfix's and netspeed's settings. nronly's and natroam's carrier files are read by the framework
 # and the Phone app when they start: their steps owe the restart (RST_OWED), as in turn.
 net_job() {
   if has nronly; then nronly_apply && rst_was=1   # after india/callrec (before the jobs), which rebind the carrier files
@@ -957,6 +958,11 @@ net_job() {
   elif un_off; then log "usbncm: not picked; USB tethering uses RNDIS again"; fi
   if has applehotspot; then applehotspot_apply   # a helper on a runtime property: no restart
   elif ah_off; then log "applehotspot: not picked; the hotspot drops Apple's Personal Hotspot element at its next start"; fi
+  # two plain settings that need no restart: lmkd re-reads its own, SystemUI watches network_speed
+  if has lmkfix; then lmkfix_apply
+  elif lmk_off; then log "lmkfix: not picked; lmkd's zram compression ratio is back as it was"; fi
+  if has netspeed; then netspeed_apply
+  elif ns_off; then log "netspeed: not picked; the status bar's network speed is off again"; fi
 }
 # cw_job: chargewatts' and wifi7icon's patched SystemUI (and AOD). Started after payload_apply, whose layers can go on
 # /system folders these binds are in. Whether SystemUI has to restart comes back in $R/cw.restart.
@@ -3464,6 +3470,56 @@ un_off() {   # put the setting back as it was; 0 if it changed
   return $c
 }
 
+# ---------- lmkfix: fewer background apps killed ----------
+# Samsung's lmkd (One UI 7 and later) kills cached apps when a memory watermark is breached and swap is "low". The
+# low line comes from RAM Plus (sys.lmk.slmk_16up_swap_used_threshold_kb: 90% of RAM Plus in use, so 40-46% of swap
+# still free), and it takes free swap as the smaller of SwapFree and the reclaimable RAM x swap_compression_ratio,
+# which is 1 unless set. zram holds about 3 times the RAM it uses (2.3 GB in 0.73 GB on an S918W), so at ratio 1 a
+# phone with 8 GB of swap free counts as low on swap nearly all the time, and lmkd killed cached apps every few
+# seconds ("low watermark is breached and swap is low (8036604kB < 4823444kB)": 809 kills in a day, up to 113 an hour). The ratio
+# is lmkd's own setting, read from device_config lmkd_native (kept in persist.device_config.*, so it stays after a
+# reboot; a server config push could clear it, and the next apply sets it again). lmkd re-reads its settings on
+# lmkd.reinit, so nothing restarts. The value it had is kept in $LMK_UNDO and put back on undo.
+LMK_NS=lmkd_native; LMK_KEY=swap_compression_ratio; LMK_VAL=3; LMK_UNDO=$V/undo/lmkfix
+lmk_on() { [ "$(device_config get $LMK_NS $LMK_KEY 2>/dev/null)" = $LMK_VAL ]; }
+lmkfix_apply() {
+  lmk_on && { log "lmkfix: on (lmkd counts zram at ${LMK_VAL}x)"; return 0; }
+  mkdir -p $V/undo; [ -f $LMK_UNDO ] || device_config get $LMK_NS $LMK_KEY > $LMK_UNDO 2>/dev/null
+  device_config put $LMK_NS $LMK_KEY $LMK_VAL >/dev/null 2>&1
+  lmk_on || { log "lmkfix: couldn't set device_config $LMK_NS $LMK_KEY"; return 1; }
+  setprop lmkd.reinit 1; log "lmkfix: on; lmkd counts zram at ${LMK_VAL}x and kills fewer background apps"
+}
+lmk_off() {   # put lmkd's setting back as it was; 0 if it changed
+  [ -f $LMK_UNDO ] || return 1   # only what an apply set
+  v=$(cat $LMK_UNDO 2>/dev/null); rm -f $LMK_UNDO
+  if [ -z "$v" ] || [ "$v" = null ]; then device_config delete $LMK_NS $LMK_KEY >/dev/null 2>&1
+  else device_config put $LMK_NS $LMK_KEY "$v" >/dev/null 2>&1; fi
+  setprop lmkd.reinit 1; return 0
+}
+
+# ---------- netspeed: network speed in the status bar ----------
+# SystemUI has Samsung's network speed meter (NetspeedView). NetspeedViewController shows it while the screen is on
+# and Settings.System network_speed is 1 (SettingsHelper.isShowNetworkSpeedInStatusBar) or Good Lock QuickStar's
+# quickstar_indicator_show_netspeed is. Settings offers the switch (Notifications > Advanced settings > Network speed)
+# only where SUPPORT_NETWORK_SPEED is set, which it isn't on most S23 firmware, so this sets the setting. SystemUI
+# watches it: no restart. The value it had is kept in $NS_UNDO and put back on undo.
+NS_KEY=network_speed; NS_UNDO=$V/undo/netspeed
+ns_on() { [ "$(settings get system $NS_KEY 2>/dev/null)" = 1 ]; }
+netspeed_apply() {
+  ns_on && { log "netspeed: on"; return 0; }
+  mkdir -p $V/undo; [ -f $NS_UNDO ] || settings get system $NS_KEY > $NS_UNDO 2>/dev/null
+  settings put system $NS_KEY 1 >/dev/null 2>&1
+  ns_on || { log "netspeed: couldn't set $NS_KEY"; return 1; }
+  log "netspeed: on; the status bar shows the network speed"
+}
+ns_off() {   # put the setting back as it was; 0 if it changed
+  [ -f $NS_UNDO ] || return 1   # only what an apply set
+  v=$(cat $NS_UNDO 2>/dev/null); rm -f $NS_UNDO
+  if [ -z "$v" ] || [ "$v" = null ]; then settings delete system $NS_KEY >/dev/null 2>&1
+  else settings put system $NS_KEY "$v" >/dev/null 2>&1; fi
+  return 0
+}
+
 # Samsung's Mobile Hotspot offers 6 GHz only when SemWifiApServiceImpl.supportWifiAp6GBasedOnCountry() says
 # so, and that wants the CSC country (ro.csc.countryiso_code) on a hard-coded list (isRegionFor6GCountry).
 # Most S23 CSCs aren't on it, though the hardware and the stock hostapd run a 6 GHz hotspot fine.
@@ -4299,6 +4355,7 @@ why_not() {
       grep -qs 'sys.usb.config=ncm' /vendor/etc/init/hw/*.rc /vendor/etc/init/*.rc ||
         { echo "this firmware's USB init scripts don't set up an NCM gadget (sys.usb.config=ncm)"; return; }
       [ -n "$(un_tether)" ] || echo "this phone's Tethering module can't do USB tethering over NCM (no tether_force_usb_functions)" ;;
+    lmkfix) grep -qs swap_compression_ratio /system/bin/lmkd || echo "this phone's lmkd has no swap_compression_ratio setting" ;;
     callscreen)
       [ "${lcv:-0}" -ge 400000000 ] 2>/dev/null || cs_room ||
         echo "needs about 7 GB free on the phone for its 3.1 GB download" ;;
@@ -4404,6 +4461,8 @@ is_on() {
     natroam) natroam_on ;;
     rambler) rambler_on ;;
     usbncm) un_on ;;
+    lmkfix) lmk_on ;;
+    netspeed) ns_on ;;
     *) return 1 ;;
   esac
 }
@@ -4921,6 +4980,8 @@ status)
   echo "rambler:  $(rambler_on && echo "on (Gboard flag overrides)" || echo off)"
   echo "apple ph: $(ah_on && echo on || echo off) (hotspot $(ah_live && echo sends || echo "doesn't send") the element; $AH_PROP $(/data/adb/ksu/bin/resetprop $AH_PROP 2>/dev/null | grep . || echo unset))"
   echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none), USB name \"$(cat /config/usb_gadget/g1/strings/0x409/product 2>/dev/null)\")"
+  echo "lmkfix:   $(lmk_on && echo on || echo off) (lmkd $LMK_NS $LMK_KEY $(device_config get $LMK_NS $LMK_KEY 2>/dev/null), swap low line $(getprop sys.lmk.slmk_16up_swap_used_threshold_kb | grep . || echo "?") kB used)"
+  echo "netspeed: $(ns_on && echo on || echo off) ($NS_KEY $(settings get system $NS_KEY 2>/dev/null))"
   echo "dual5g:   $([ -f $D5G/applied ] && echo "on (modem msim_plmns:$(cat $D5G/applied))" || echo off)$([ -f $D5G/stock/global_defines.xml ] && echo "; original backed up in $D5G/stock")"
   ;;
 cleanup)
@@ -4964,6 +5025,8 @@ cleanup)
   nh_off && say "highlights: notification intelligence settings back to stock"
   rambler_off && say "rambler: Gboard's flag overrides restored"
   un_off && say "usbncm: USB tethering uses RNDIS again"
+  lmk_off && say "lmkfix: lmkd's zram compression ratio is back as it was"
+  ns_off && say "netspeed: the status bar's network speed is off again"
   natroam_off && say "natroam: carrier config overrides removed (national roaming shows again after the next reboot)"
   scan_left && say "Wi-Fi scanning setting restored"   # left off by a driver swap the phone went down in
   # The helpers that work from the folder deleted below: mosey_server's loop (it failed to start it once a second,
