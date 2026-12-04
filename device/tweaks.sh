@@ -670,7 +670,9 @@ wifi_down() {
     cmd wifi stop-softap >/dev/null 2>&1; wait_for 15 hostapd_stopped || log "hotspot did not stop"; sleep 5
     WIFI_WAS_OFF=0
   fi
-  [ -f $WIFI_SCAN_WAS ] || { settings get global wifi_scan_always_enabled > $WIFI_SCAN_WAS 2>/dev/null; sync; }
+  # read through the shell: "cmd" (settings) hands a redirected file to system_server, which can't write in /data/adb,
+  # and the file then held "cmd: Failure calling service settings: Failed transaction"
+  [ -f $WIFI_SCAN_WAS ] || { v=$(settings get global wifi_scan_always_enabled 2>/dev/null); echo "$v" > $WIFI_SCAN_WAS; sync; }
   cmd wifi set-scan-always-available disabled
   for i in 1 2 3; do cmd wifi set-wifi-enabled disabled; wait_for 10 wifi_off && sleep 4 && wifi_off && break; done
   wifi_off || { cmd wifi set-wifi-enabled enabled; scan_back; fail "Wi-Fi keeps turning itself back on"; }
@@ -3445,7 +3447,7 @@ un_ifname() {   # the NCM interface must be called ncm<N> (Tethering's regex); 0
 usbncm_apply() {
   un_ifname || { log "usbncm: skipped: the NCM interface is $(cat $UN_FN/ifname 2>/dev/null) and can't be renamed to ncm0 while it's in use; unplug the cable and apply again, or reboot"; return 1; }
   [ "$(settings get global $UN_KEY 2>/dev/null)" = 1 ] && [ "$(un_tether)" = NCM ] && { log "usbncm: on (USB tethering uses NCM)"; un_rename; return 0; }
-  [ -f $UN_UNDO ] || { mkdir -p $V/undo; settings get global $UN_KEY > $UN_UNDO 2>/dev/null; }
+  [ -f $UN_UNDO ] || { mkdir -p $V/undo; v=$(settings get global $UN_KEY 2>/dev/null); echo "$v" > $UN_UNDO; }   # through the shell (see wifi_down)
   dumpsys tethering 2>/dev/null | grep -q '^ *rndis[0-9]* - TetheredState' && un_was=1 || un_was=0
   settings put global $UN_KEY 1
   un_i=0; until [ "$(un_tether)" = NCM ] || [ $un_i -ge 10 ]; do un_i=$((un_i+1)); sleep 0.5; done   # the observer runs on Tethering's thread
@@ -3460,6 +3462,7 @@ un_off() {   # put the setting back as it was; 0 if it changed
   c=1
   if [ -f $UN_UNDO ]; then
     v=$(cat $UN_UNDO); rm -f $UN_UNDO
+    case "$v" in *[!0-9]*) v=null ;; esac   # not a number: unset (older versions saved an error message here)
     if [ "$v" = null ] || [ -z "$v" ]; then
       [ "$(settings get global $UN_KEY 2>/dev/null)" = null ] || { settings delete global $UN_KEY >/dev/null 2>&1; c=0; }
     elif [ "$(settings get global $UN_KEY 2>/dev/null)" != "$v" ]; then settings put global $UN_KEY "$v"; c=0; fi
@@ -3484,7 +3487,8 @@ LMK_NS=lmkd_native; LMK_KEY=swap_compression_ratio; LMK_VAL=3; LMK_UNDO=$V/undo/
 lmk_on() { [ "$(device_config get $LMK_NS $LMK_KEY 2>/dev/null)" = $LMK_VAL ]; }
 lmkfix_apply() {
   lmk_on && { log "lmkfix: on (lmkd counts zram at ${LMK_VAL}x)"; return 0; }
-  mkdir -p $V/undo; [ -f $LMK_UNDO ] || device_config get $LMK_NS $LMK_KEY > $LMK_UNDO 2>/dev/null
+  # read through the shell: "cmd" hands a redirected file to system_server, which can't write in /data/adb
+  mkdir -p $V/undo; [ -f $LMK_UNDO ] || { v=$(device_config get $LMK_NS $LMK_KEY 2>/dev/null); echo "$v" > $LMK_UNDO; }
   device_config put $LMK_NS $LMK_KEY $LMK_VAL >/dev/null 2>&1
   lmk_on || { log "lmkfix: couldn't set device_config $LMK_NS $LMK_KEY"; return 1; }
   setprop lmkd.reinit 1; log "lmkfix: on; lmkd counts zram at ${LMK_VAL}x and kills fewer background apps"
@@ -3492,8 +3496,8 @@ lmkfix_apply() {
 lmk_off() {   # put lmkd's setting back as it was; 0 if it changed
   [ -f $LMK_UNDO ] || return 1   # only what an apply set
   v=$(cat $LMK_UNDO 2>/dev/null); rm -f $LMK_UNDO
-  if [ -z "$v" ] || [ "$v" = null ]; then device_config delete $LMK_NS $LMK_KEY >/dev/null 2>&1
-  else device_config put $LMK_NS $LMK_KEY "$v" >/dev/null 2>&1; fi
+  case "$v" in ''|null|*[!0-9]*) device_config delete $LMK_NS $LMK_KEY >/dev/null 2>&1 ;;   # unset, or not a number
+    *) device_config put $LMK_NS $LMK_KEY "$v" >/dev/null 2>&1 ;; esac
   setprop lmkd.reinit 1; return 0
 }
 
@@ -3507,7 +3511,7 @@ NS_KEY=network_speed; NS_UNDO=$V/undo/netspeed
 ns_on() { [ "$(settings get system $NS_KEY 2>/dev/null)" = 1 ]; }
 netspeed_apply() {
   ns_on && { log "netspeed: on"; return 0; }
-  mkdir -p $V/undo; [ -f $NS_UNDO ] || settings get system $NS_KEY > $NS_UNDO 2>/dev/null
+  mkdir -p $V/undo; [ -f $NS_UNDO ] || { v=$(settings get system $NS_KEY 2>/dev/null); echo "$v" > $NS_UNDO; }   # through the shell, as lmkfix
   settings put system $NS_KEY 1 >/dev/null 2>&1
   ns_on || { log "netspeed: couldn't set $NS_KEY"; return 1; }
   log "netspeed: on; the status bar shows the network speed"
@@ -3515,8 +3519,8 @@ netspeed_apply() {
 ns_off() {   # put the setting back as it was; 0 if it changed
   [ -f $NS_UNDO ] || return 1   # only what an apply set
   v=$(cat $NS_UNDO 2>/dev/null); rm -f $NS_UNDO
-  if [ -z "$v" ] || [ "$v" = null ]; then settings delete system $NS_KEY >/dev/null 2>&1
-  else settings put system $NS_KEY "$v" >/dev/null 2>&1; fi
+  case "$v" in ''|null|*[!0-9]*) settings delete system $NS_KEY >/dev/null 2>&1 ;;
+    *) settings put system $NS_KEY "$v" >/dev/null 2>&1 ;; esac
   return 0
 }
 
