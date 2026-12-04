@@ -5178,6 +5178,10 @@ report)
     echo "root: $(/data/adb/ksud -V 2>/dev/null || echo "no KernelSU ksud"), SELinux $(getenforce)"
     echo "apps: Play services $(ver com.google.android.gms) ($gms), Camera $(ver com.sec.android.app.camera), Settings $(ver com.android.settings), Quick Share $(ver com.samsung.android.app.sharelive)"
     echo "SIM operator $(getprop gsm.sim.operator.numeric | cut -d, -f1), free on /data $(df -h /data | awk 'NR == 2 {print $4}')"
+    # Quick Share calls itself "S Share" (its China name, the *_chn strings) on some phones after an apply (#44):
+    # what Android resolves its resources with, and the region values the app checks (sales code against its China list)
+    echo "Quick Share: $(dumpsys package $QS_PKG 2>/dev/null | grep -m1 -oE 'codePath=[^ ]+'); overlays: $(cmd overlay list $QS_PKG 2>/dev/null | grep -E '^\[' | tr '\n' ' ')$(dumpsys package $QS_PKG 2>/dev/null | grep -m1 -E 'overlayPaths|resourceDirs' | sed 's/^ *//')"
+    echo "region: sales code $(getprop persist.omc.sales_code)/$(getprop ro.csc.sales_code), country $(getprop ro.csc.countryiso_code), locale $(getprop persist.sys.locale), product_ship $(getprop ro.product_ship)"
     sec "tweaks (available, why not, active)"
     sh $D/tweaks.sh probe | tr '{' '\n' | grep '"id"'
     sec status
