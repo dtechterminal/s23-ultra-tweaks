@@ -13,7 +13,7 @@ set -euo pipefail
 # below can read the rest of the script from stdin (curl | bash).
 main() {
 REPO=dtechterminal/s23-ultra-tweaks
-VERSION=v1.8.18
+VERSION=v1.8.19
 AIRDROP_KBASE=5.15.197-android13-8-34343818-ab; AIRDROP_FW="S918WVLU8GZIF S918BXXUAGZIF S918U1UEU8GZIF S918USQU8GZIF S918NKSU8GZIF S9180ZHU8GZIF"   # as in device/tweaks.sh
 PHONE_DIR=/data/adb/s23tweaks          # state (and the code, when the module isn't installed)
 MODULE_DIR=/data/adb/modules/s23_ultra_tweaks
@@ -165,9 +165,12 @@ dual5g|F|-|0|Dual SIM 5G: 5G standalone on both SIMs at once instead of only the
 nronly|F|-|0|Network mode: 'LTE only' and '5G only' for both SIMs (Settings > Connections > Mobile networks > Network mode; 5G only means standalone 5G, with no signal where there is none)
 natroam|F|-|0|India: no 'R' roaming icon on national roaming (an Airtel or Jio SIM from another circle counts as home; roaming abroad still shows)
 rambler|D|-|0|Gboard Rambler: the Pixel 10/11's Gemini voice typing that drops filler words and takes spoken edits (Gboard settings > Voice typing > Dictation type > Rambler)
-chargewatts|C|cw|1|Charging watts: the lock screen and Always On Display charging lines show the power going into the battery and what holds it back, e.g. 'Super fast charging 2.0: 63% • 10.8 W (phone warm)' (patched SystemUI, checked by MD5; AOD needs the built-in Always On Display 8.9.65.90; 9 MB download; experimental; pick it by number)
+chargewatts|C|cw|1|Charging watts: the lock screen and Always On Display charging lines show the power going into the battery and what holds it back, e.g. 'Super fast charging 2.0: 63% • 10.8 W (phone warm)' (patched SystemUI, checked by MD5; AOD needs the built-in Always On Display 8.9.65.90; 9 MB download; pick it by number)
 wifi7icon|A|cw|1|Wi-Fi 7 status icon: a Wi-Fi 7 (802.11be) connection shows Samsung's own Wi-Fi 7 icon in the status bar instead of the Wi-Fi 6 one (the drawables and icon are already in SystemUI; this just lets WifiRepositoryImpl reach them). Same patched SystemUI as Charging watts, checked by MD5; experimental; pick it by number)
 nowbriefnews|D|nb|0|Now Brief news: Now Brief's News card (top stories for the SIM's country). Now Brief shows it only when Samsung News is installed, and the S23 has none, so this installs Samsung's own Samsung News from the Galaxy Store (36 MB; kept only if signed by Samsung). Stays after a reboot; unpicking uninstalls it. Audio Brief needs no tweak: Now Brief settings > Show Audio Brief button
+camlab|B|-|1|Camera lab (experimental): Super steady and Night hyperlapse in Hyperlapse, and Camera Assistant's DOF adapter correction (newer models' camera switches the S23's own Camera app has)
+usbncm|A|-|1|USB tethering for Macs: USB tethering uses CDC-NCM instead of Samsung's RNDIS, which macOS (and Linux, and Windows 11) drives without extra drivers; Windows 7/8 and many Windows 10 PCs need RNDIS, so leave it off there. While it's on, Samsung's USB tethering switch greys out with a MirrorLink note; unplug the cable to stop. The computer sees the phone under its own name (Settings > About phone > Name, read at each apply) from the next replug, not SAMSUNG_Android. Stays after a reboot; unpicking puts RNDIS back (tested with a Mac; pick it by number)
+applehotspot|A|-|1|Hotspot as an iPhone Personal Hotspot: the Mobile Hotspot adds Apple's Personal Hotspot element to its beacons, so a Mac (and iPhones and iPads) treats it as an iPhone hotspot: macOS marks the connection expensive and uses Low Data Mode, so less background traffic. Not Instant Hotspot (that needs an iPhone on your Apple Account). A small helper adds it at each hotspot start; turn the hotspot off and on once after applying (tested with a Mac; pick it by number)
 # <<< TWEAKS
 EOF
 avail=(); why=()
@@ -343,7 +346,7 @@ case " $picked " in *" airdrop "*) info "Wi-Fi (and the hotspot) drop for ~30 s 
 case " $picked " in *" callscreen "*) info "Call screening installs Samsung Language Core as an app update; unlike the rest, a reboot doesn't remove it." ;; esac
 case " $picked " in *" nowbriefnews "*) info "Now Brief news installs Samsung News from the Galaxy Store (needs internet); a reboot doesn't remove it, unpicking does." ;; esac
 if [ $needs_dl = 1 ]; then info "The phone downloads the files of the tweaks that need them from GitHub first (needs internet; Wi-Fi recommended)."; fi
-info "The screen goes black for ~30 s while Android restarts its framework. Don't unplug the phone."
+info "The screen goes black for ~20 s while Android restarts its framework. Don't unplug the phone."
 yesno "Continue?" y || exit 0
 # Autostart: Enter keeps what the phone has now. A phone without saved picks hasn't been asked yet: on.
 if [ -n "${S23T_AUTO:-}" ]; then auto=$S23T_AUTO
@@ -481,6 +484,8 @@ case " $picked " in *" camextras "*) info "Camera extras: Camera > More > Direct
 case " $picked " in *" wideflash "*) info "Flash on ultrawide: Camera > Photo flash and Video torch on the 0.6x lens; Camera Assistant shows the wide-flash option." ;; esac
 case " $picked " in *" prowbtint "*) info "White-balance tint: Camera > Pro or Pro video > white balance > Tint slider." ;; esac
 case " $picked " in *" zoomrocker "*) info "Zoom rocker: the smooth zoom slider in Camera > Video." ;; esac
+case " $picked " in *" camlab "*) info "Camera lab: Hyperlapse > quick controls: Super steady and Night hyperlapse; Camera Assistant > DOF adapter correction." ;; esac
+case " $picked " in *" usbncm "*) info "USB tethering for Macs: plug the phone into the Mac, then Settings > Connections > Mobile Hotspot and Tethering > USB tethering. The Mac shows a new Ethernet-type interface (System Settings > Network). Samsung's switch then greys out and mentions MirrorLink: tethering is on. Unplug the cable to stop." ;; esac
 case " $picked " in *" videosoftening "*) info "Video softening: Camera > Settings > Camera Assistant > Video softening (Off / Medium / High)." ;; esac
 case " $picked " in *" afcontrol "*) info "Autofocus controls: Camera > Settings > Camera Assistant > AF speed and AF sensitivity." ;; esac
 case " $picked " in *" aelimit "*) info "Auto exposure limit: Camera > Settings > Camera Assistant > Auto exposure limit." ;; esac
@@ -495,12 +500,13 @@ case " $picked " in *" callscreen "*) info "Call screening: Phone > Settings > C
 case " $picked " in *" autoframe "*) info "4K auto framing was reported to make the camera fail (S918B); turn it off if the camera fails to open." ;; esac
 case " $picked " in *" weather "*) info "Weather effect: Wallpaper and style > Lock screen > Weather > Done. It animates only for rain, snow, fog or daytime sun." ;; esac
 case " $picked " in *" bargein "*) info "Bixby barge-in is untested; turn it off if anything misbehaves." ;; esac
+case " $picked " in *" applehotspot "*) info "Hotspot as an iPhone Personal Hotspot: turn Mobile Hotspot off and on once, then join it from the Mac. macOS treats it as an iPhone hotspot (expensive, Low Data Mode). Turning the hotspot off and on drops its clients." ;; esac
 case " $picked " in *" hotspot6g "*) info "6 GHz hotspot: Settings > Connections > Mobile Hotspot > Band > 6 GHz (security must be WPA3)." ;; esac
 case " $picked " in *" dual5g "*) info "Dual SIM 5G: the modem restarts once (~15 s without signal). Original modem file: Download/s23tweaks-modem-backup. Undo: un-pick it and apply." ;; esac
 case " $picked " in *" india "*) info "India config: the phone reports itself as the Indian model so Samsung Wallet India (UPI) and the 6 GHz hotspot work. If Samsung Wallet still says 'not supported', clear its storage (Settings > Apps > Samsung Wallet > Storage > Clear data) and reopen it." ;; esac
 if [ "$auto" = on ]; then
   info "At each boot DFRoot roots the phone by itself and the tweaks re-apply about a minute later (the screen"
-  info "goes black for ~30 s once). A notification says when they're on. To stop: run this again and answer n."
+  info "goes black for ~20 s once). A notification says when they're on. To stop: run this again and answer n."
 else
   info "All of this lasts until the next reboot. Run this again after a reboot (it offers your last picks)."
 fi
