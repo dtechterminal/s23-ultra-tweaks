@@ -222,7 +222,7 @@ else
   can_ct=1; why_ct=""; case "$build" in S918WVLU8GZIF|S918BXXUAGZIF|S918U1UEU8GZIF) ;; *) can_ct=0; why_ct="needs firmware S918WVLU8GZIF, S918BXXUAGZIF or S918U1UEU8GZIF (it patches that build's Settings app)" ;; esac   # SETTINGS_EAD in device/tweaks.sh
   # hideksu goes by the framework file, not the firmware: stock and patched services.jar md5s as in HIDEKSU_JARS (device/tweaks.sh),
   # and older patched ones (f4c59669: S918W before -2; f4918c74: S918U1 before -2; db2a7e5f: S918U1 -2), still bound while a phone updates
-  HKS_MD5="30d17f5d60b0d42585b97a94412f6e12 fb5a27141c0ed605264460c5aba0cd53 d5c7137d150af41dc934594278ebb8a4 f4c5966939637df194bb465478234fc3 7dc62286f9f0675f84459943cdc397b6 8f6160871ad23edf01b823d939a61884 a5449f73103be635f03fb6fdaf9f7d98 c438dd27a76486855d01e74379e13b5d 163e0c3bcae291cd4ad08df1e5ec2fb5 f4918c7454965788ecc0c9003cbea941 db2a7e5f53df80f357ede496f7af95c3"
+  HKS_MD5="30d17f5d60b0d42585b97a94412f6e12 fb5a27141c0ed605264460c5aba0cd53 d5c7137d150af41dc934594278ebb8a4 f4c5966939637df194bb465478234fc3 7dc62286f9f0675f84459943cdc397b6 8f6160871ad23edf01b823d939a61884 a5449f73103be635f03fb6fdaf9f7d98 c438dd27a76486855d01e74379e13b5d 163e0c3bcae291cd4ad08df1e5ec2fb5 f4918c7454965788ecc0c9003cbea941 db2a7e5f53df80f357ede496f7af95c3 80e4e864af2fb04dc0290a00d639821d 72c99ea2a9a640c9f8a31a710fd7a40a 5555d2bd3636300e066c91298d9b391d c88be23ed6cc382db0fb6e29727ae11b"
   jar_md5=$(sh_ md5sum /system/framework/services.jar 2>/dev/null | cut -d' ' -f1)
   can_ksu=0; why_ksu="this phone's services.jar isn't one a patch was made from (S918W S918WVLU8GZIF, S918B INS, S918U1)"
   case " $HKS_MD5 " in *" ${jar_md5:-none} "*) can_ksu=1; why_ksu="" ;; esac
