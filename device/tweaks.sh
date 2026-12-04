@@ -47,8 +47,8 @@
 # which installs a 12 KB AI Core stub app and turns Samsung's live wallpaper app back on if it was off,
 # natroam, which writes a carrier config override file in the Phone app's storage (removed on undo),
 # rambler, which writes Gboard's local flag override file (the original is put back on undo), usbncm, which sets
-# Android's global setting tether_force_usb_functions (deleted on undo), lmkfix, which sets lmkd's device_config
-# swap_compression_ratio, and netspeed, which sets Settings.System network_speed (both put back as they were on undo).
+# Android's global setting tether_force_usb_functions (deleted on undo), and netspeed, which sets Settings.System
+# network_speed (put back as it was on undo).
 # dual5g is the one change inside the modem: it edits one policy file in the modem's own storage (EFS),
 # which stays across reboots and module removal until it's put back. The original is backed up before
 # the first write (state folder and Download/s23tweaks-modem-backup); un-picking dual5g, removing the
@@ -70,7 +70,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # or two while it follows an apply (it used to run a whole probe for the one answer), so it's answered here,
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
-STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
+STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps lmkfix"
 TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
@@ -3480,24 +3480,31 @@ un_off() {   # put the setting back as it was; 0 if it changed
 # which is 1 unless set. zram holds about 3 times the RAM it uses (2.3 GB in 0.73 GB on an S918W), so at ratio 1 a
 # phone with 8 GB of swap free counts as low on swap nearly all the time, and lmkd killed cached apps every few
 # seconds ("low watermark is breached and swap is low (8036604kB < 4823444kB)": 809 kills in a day, up to 113 an hour). The ratio
-# is lmkd's own setting, read from device_config lmkd_native (kept in persist.device_config.*, so it stays after a
-# reboot; a server config push could clear it, and the next apply sets it again). lmkd re-reads its settings on
-# lmkd.reinit, so nothing restarts. The value it had is kept in $LMK_UNDO and put back on undo.
-LMK_NS=lmkd_native; LMK_KEY=swap_compression_ratio; LMK_VAL=3; LMK_UNDO=$V/undo/lmkfix
-lmk_on() { [ "$(device_config get $LMK_NS $LMK_KEY 2>/dev/null)" = $LMK_VAL ]; }
+# is lmkd's own setting. Set through device_config (lmkd_native) it doesn't last: Google's config sync replaces a
+# server namespace whole, so on the next sync (one ran a minute after a framework restart on an S918W) the key is
+# deleted and lmkd goes back to 1. So this sets lmkd's fallback, ro.lmk.swap_compression_ratio (resetprop), which it
+# reads when persist.device_config.lmkd_native.swap_compression_ratio is unset or empty and which no sync touches.
+# It lasts until a reboot (the boot apply sets it again). lmkd re-reads its settings on lmkd.reinit, so nothing
+# restarts. The value the property had is kept in $LMK_UNDO and put back on undo.
+LMK_RO=ro.lmk.swap_compression_ratio; LMK_DC=persist.device_config.lmkd_native.swap_compression_ratio; LMK_VAL=3
+LMK_UNDO=$V/undo/lmkfix
+lmk_eff() {   # the ratio lmkd uses: the device_config value if it's a number, else the ro.lmk one, else 1
+  v=$(getprop $LMK_DC); case "$v" in ''|*[!0-9]*) v=$(getprop $LMK_RO) ;; esac
+  case "$v" in ''|*[!0-9]*) v=1 ;; esac; echo $v
+}
+lmk_on() { [ "$(lmk_eff)" = $LMK_VAL ]; }
 lmkfix_apply() {
   lmk_on && { log "lmkfix: on (lmkd counts zram at ${LMK_VAL}x)"; return 0; }
-  # read through the shell: "cmd" hands a redirected file to system_server, which can't write in /data/adb
-  mkdir -p $V/undo; [ -f $LMK_UNDO ] || { v=$(device_config get $LMK_NS $LMK_KEY 2>/dev/null); echo "$v" > $LMK_UNDO; }
-  device_config put $LMK_NS $LMK_KEY $LMK_VAL >/dev/null 2>&1
-  lmk_on || { log "lmkfix: couldn't set device_config $LMK_NS $LMK_KEY"; return 1; }
-  setprop lmkd.reinit 1; log "lmkfix: on; lmkd counts zram at ${LMK_VAL}x and kills fewer background apps"
+  RP=/data/adb/ksu/bin/resetprop; [ -x $RP ] || { log "lmkfix: KernelSU resetprop not found; skipped"; return 1; }
+  mkdir -p $V/undo; [ -f $LMK_UNDO ] || { v=$(getprop $LMK_RO); echo "$v" > $LMK_UNDO; }
+  $RP $LMK_RO $LMK_VAL; setprop lmkd.reinit 1
+  lmk_on || { log "lmkfix: set $LMK_RO=$LMK_VAL, but lmkd uses $(lmk_eff): a config push set $LMK_DC=$(getprop $LMK_DC), which comes first"; return 1; }
+  log "lmkfix: on; lmkd counts zram at ${LMK_VAL}x and kills fewer background apps"
 }
-lmk_off() {   # put lmkd's setting back as it was; 0 if it changed
+lmk_off() {   # put the property back as it was; 0 if it changed
   [ -f $LMK_UNDO ] || return 1   # only what an apply set
-  v=$(cat $LMK_UNDO 2>/dev/null); rm -f $LMK_UNDO
-  case "$v" in ''|null|*[!0-9]*) device_config delete $LMK_NS $LMK_KEY >/dev/null 2>&1 ;;   # unset, or not a number
-    *) device_config put $LMK_NS $LMK_KEY "$v" >/dev/null 2>&1 ;; esac
+  v=$(cat $LMK_UNDO 2>/dev/null); rm -f $LMK_UNDO; RP=/data/adb/ksu/bin/resetprop
+  case "$v" in ''|*[!0-9]*) $RP -d $LMK_RO >/dev/null 2>&1 ;; *) $RP $LMK_RO "$v" ;; esac   # unset, or not a number
   setprop lmkd.reinit 1; return 0
 }
 
@@ -4359,7 +4366,8 @@ why_not() {
       grep -qs 'sys.usb.config=ncm' /vendor/etc/init/hw/*.rc /vendor/etc/init/*.rc ||
         { echo "this firmware's USB init scripts don't set up an NCM gadget (sys.usb.config=ncm)"; return; }
       [ -n "$(un_tether)" ] || echo "this phone's Tethering module can't do USB tethering over NCM (no tether_force_usb_functions)" ;;
-    lmkfix) grep -qs swap_compression_ratio /system/bin/lmkd || echo "this phone's lmkd has no swap_compression_ratio setting" ;;
+    lmkfix) grep -qs ro.lmk.swap_compression_ratio /system/bin/lmkd || echo "this phone's lmkd has no swap_compression_ratio setting"
+            [ -x /data/adb/ksu/bin/resetprop ] || echo "needs KernelSU's resetprop" ;;
     callscreen)
       [ "${lcv:-0}" -ge 400000000 ] 2>/dev/null || cs_room ||
         echo "needs about 7 GB free on the phone for its 3.1 GB download" ;;
@@ -4984,7 +4992,7 @@ status)
   echo "rambler:  $(rambler_on && echo "on (Gboard flag overrides)" || echo off)"
   echo "apple ph: $(ah_on && echo on || echo off) (hotspot $(ah_live && echo sends || echo "doesn't send") the element; $AH_PROP $(/data/adb/ksu/bin/resetprop $AH_PROP 2>/dev/null | grep . || echo unset))"
   echo "usbncm:   $(un_on && echo on || echo off) ($UN_KEY $(settings get global $UN_KEY 2>/dev/null), Tethering $(un_tether | grep . || echo "?"), NCM interface $(cat $UN_FN/ifname 2>/dev/null | grep . || echo none), USB name \"$(cat /config/usb_gadget/g1/strings/0x409/product 2>/dev/null)\")"
-  echo "lmkfix:   $(lmk_on && echo on || echo off) (lmkd $LMK_NS $LMK_KEY $(device_config get $LMK_NS $LMK_KEY 2>/dev/null), swap low line $(getprop sys.lmk.slmk_16up_swap_used_threshold_kb | grep . || echo "?") kB used)"
+  echo "lmkfix:   $(lmk_on && echo on || echo off) (lmkd swap_compression_ratio $(lmk_eff), swap low line $(getprop sys.lmk.slmk_16up_swap_used_threshold_kb | grep . || echo "?") kB used)"
   echo "netspeed: $(ns_on && echo on || echo off) ($NS_KEY $(settings get system $NS_KEY 2>/dev/null))"
   echo "dual5g:   $([ -f $D5G/applied ] && echo "on (modem msim_plmns:$(cat $D5G/applied))" || echo off)$([ -f $D5G/stock/global_defines.xml ] && echo "; original backed up in $D5G/stock")"
   ;;
