@@ -2710,6 +2710,16 @@ pkg_state() { dumpsys package $1 2>/dev/null | grep -m1 -E '^ +User 0: .*enabled
 pkg_sig() { dumpsys package $1 2>/dev/null | grep -m1 -oE 'signatures:\[[0-9a-f][0-9a-f, ]*\]' | head -n 1; }   # not "past signatures:[]"
 sn_ver() { dumpsys package $SN_PKG 2>/dev/null | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2; }
 sn_ok() { pkg_has $SN_PKG && case "$(pkg_state $SN_PKG)" in 2|3) false ;; *) true ;; esac; }   # 0/1/4 pass Now Brief's check
+# Now Brief 7.4 and later (a Galaxy Store update over the 7.3 build galaxyai binds) shows News only when the phone's
+# Galaxy AI version is 20271 or higher (Rune.SUPPORT_TABOOLA_NEWS_CARD; #96). The S23 reports 20263, and raising it
+# for the whole phone isn't safe, so on 7.4+ the card can't show: say so instead of reporting News as on.
+nb_ver() { dumpsys package $NB_PKG 2>/dev/null | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2; }   # the one that runs
+nb_gated() {
+  nb_v=$(nb_ver); nb_maj=${nb_v%%.*}; nb_min=0
+  case "$nb_v" in *.*) nb_min=${nb_v#*.}; nb_min=${nb_min%%.*} ;; esac
+  case "$nb_maj" in ''|*[!0-9]*) return 1 ;; esac; case "$nb_min" in ''|*[!0-9]*) return 1 ;; esac
+  [ $nb_maj -gt 7 ] || { [ $nb_maj = 7 ] && [ $nb_min -ge 4 ]; }
+}
 nowbriefnews_apply() {   # after the framework restart, so the package manager is settled
   if pm path $SN_PKG >/dev/null 2>&1; then
     case "$(pkg_state $SN_PKG)" in 2|3) pm enable --user 0 $SN_PKG >/dev/null 2>&1 && log "nowbriefnews: Samsung News was turned off; turned it back on" ;; esac
@@ -2731,6 +2741,10 @@ nowbriefnews_apply() {   # after the framework restart, so the package manager i
       pm uninstall $SN_PKG >/dev/null 2>&1; log "nowbriefnews: the download isn't signed like Now Brief (Samsung); uninstalled it"; return 1
     fi
     mkdir -p $V/undo; touch $V/undo/samsungnews
+  fi
+  if nb_gated; then
+    log "nowbriefnews: Samsung News $(sn_ver) is installed, but Now Brief $(nb_ver) shows News only on phones with Galaxy AI version 20271 (Now Brief 7.4 and later), and the S23 has 20263, so the card won't show. Untested way back: Settings > Apps > Now Brief > Uninstall updates (galaxyai's 7.3 build shows News)"
+    return 1
   fi
   case "$(pkg_state $NB_PKG)" in
     2|3) log "nowbriefnews: Samsung News $(sn_ver) is installed, but Now Brief itself is turned off (Settings > Apps > Now Brief > Turn on)" ;;
@@ -4489,7 +4503,7 @@ is_on() {
     weather) grep -q "<SEC_FLOATING_FEATURE_$WX_KEY>[^<]*GENWEATHER" $FF 2>/dev/null && pkg_has $WX_PKG && ! wx_live_off ;;
     settingssearch) bound /system/$SSI/SecSettingsIntelligence.apk ;;
     callscreen) [ "$(lc_installed)" -ge 400000000 ] 2>/dev/null ;;
-    nowbriefnews) sn_ok ;;
+    nowbriefnews) sn_ok && ! nb_gated ;;
     vulkan) [ "$(getprop debug.hwui.renderer)" = skiavk ] ;;
     camerahdr) grep -q 'mfhdr.arcsoft.v4' $FF 2>/dev/null && [ -f /system/lib64/liblow_light_hdr.arcsoft.so ] ;;
     audioeraser) [ -f /system/etc/fastScanner.tflite ] ;;
@@ -4993,7 +5007,7 @@ status)
   echo "wearretry: $(wr_live && echo "on (OFF retry strategy honoured)" || echo off)"
   echo "weather:  flag $(grep -q "<SEC_FLOATING_FEATURE_$WX_KEY>[^<]*GENWEATHER" $FF && echo on || echo off), AI Core $(wx_stub && echo "stub $(wx_code)" || { wx_real && echo "Samsung $(dumpsys package $WX_PKG 2>/dev/null | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2) at $(pm path $WX_PKG 2>/dev/null | head -1 | cut -d: -f2)" || echo none; }), live wallpaper app $(wx_live_off && echo disabled || echo enabled)"
   echo "settingssearch: $(bound /system/$SSI/SecSettingsIntelligence.apk && echo S24 || echo stock)"
-  echo "nowbriefnews: Samsung News $(pkg_has $SN_PKG && { sn_ver; sn_ok || echo " (turned off)"; } | tr -d '\n' || echo "not installed"), Now Brief $(case "$(pkg_state $NB_PKG)" in 2|3) echo "turned off" ;; '') echo missing ;; *) echo on ;; esac)"
+  echo "nowbriefnews: Samsung News $(pkg_has $SN_PKG && { sn_ver; sn_ok || echo " (turned off)"; } | tr -d '\n' || echo "not installed"), Now Brief $(case "$(pkg_state $NB_PKG)" in 2|3) echo "turned off" ;; '') echo missing ;; *) echo on ;; esac) $(nb_ver)$(nb_gated && echo " (7.4 and later hide News on the S23)")"
   echo "callscreen: Language Core $(dumpsys package $LC_PKG 2>/dev/null | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2)"
   h=$(TWEAKS=" $(migrate_choices "$(cat $V/choices 2>/dev/null)") "; helpers_off | awk '{gsub(/_/, " ", $2); printf "%s%s", (NR > 1 ? ", " : ""), $2}')
   [ -n "$h" ] && echo "helpers:  disabled: $h (Samsung's Deep sleeping apps; apply turns them back on, then take them off Settings > Battery > Background usage limits > Deep sleeping apps)"
