@@ -5363,7 +5363,9 @@ boot)
   fi
   [ -f /dev/s23tweaks_applied ] && { blog "skipped: already applied in this boot"; exit 0; }
   touch $V/boot.pending; sync; blog "applying: $t"
-  S23T_BOOT=1 sh $D/tweaks.sh apply "$t"; rc=$?
+  # lowest CPU and I/O priority: the boot apply competes with apps still starting, and at full priority
+  # it kept all 8 cores busy for ~2 min (load ~34, battery 38 °C, 1.7 A). Same work, just yielding.
+  S23T_BOOT=1 ionice -c 3 nice -n 19 sh $D/tweaks.sh apply "$t"; rc=$?
   rm -f $V/boot.pending
   [ $rc = 3 ] && { blog "skipped: an apply was already running"; exit 0; }
   # (the picks as the apply saved them: it takes one this version doesn't have off the list)

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The boot apply runs at the lowest CPU and I/O priority** (`ionice -c 3 nice -n 19`). At full priority it kept all 8 cores busy for ~2 min while apps were still starting (load ~34, battery 38 °C, 1.7 A on an S918B); it is the same work, just yielding.
+
 ## v1.8.21
 
 - **SM-S918U1 (S918U1UEU8GZIF): `colortone`, the `highlights` Settings page and `profps`' 24 fps and 10x** (#88, from @supermegadude). `SETTINGS_EAD` and `SETTINGS_NH` get the S918U1's rows, with its `SecSettings.apk` patches made by `tools/eadpatch.py` and `tools/nhpatch.py --ead`; `colortone` and `highlights` (each alone and both together) were tested on an S918U1. `profps`: the S918U1's Samsung Camera 17.0.00.43 (MD5 `44a93141af7fe2d48c10bf424eb9801f`) takes the S918B patch, as the two APKs are the same at every byte it changes; tested on an S918U1 (24 fps, the Pro video rates, the 10× at UHD 25). `hideksu`: `install.sh` also accepts the S918U1's `-2` patched `services.jar` (`db2a7e5f53df80f357ede496f7af95c3`) while it is still bound during an update. Charging watts and the Wi-Fi 7 icon: a payload recipe for the S918U1 (`payloads/chargewatts-S918U1.sh`) and its two inputs; the `CW_ROWS` rows, `CW_MD5` and the `PAYLOADS` line follow once CI has built it.
