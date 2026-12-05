@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.22
+
+- **`hideksu` on S918BXXSAGZK4** (SM-S918B, the AGZK4 update; #85). CI fetched the firmware from Samsung (its stock `services.jar` is byte for byte the one the reporter attached) and patched it with the same recipe as the other builds (`hideksu-80e4e864-3.tar.gz`). Tested on an S918B on AGZK4: the patched jar loads, the phone stays up after the apply, and banking apps (Air Bank among them) no longer find root.
+
 ## v1.8.21
 
 - **SM-S918U1 (S918U1UEU8GZIF): `colortone`, the `highlights` Settings page and `profps`' 24 fps and 10x** (#88, from @supermegadude). `SETTINGS_EAD` and `SETTINGS_NH` get the S918U1's rows, with its `SecSettings.apk` patches made by `tools/eadpatch.py` and `tools/nhpatch.py --ead`; `colortone` and `highlights` (each alone and both together) were tested on an S918U1. `profps`: the S918U1's Samsung Camera 17.0.00.43 (MD5 `44a93141af7fe2d48c10bf424eb9801f`) takes the S918B patch, as the two APKs are the same at every byte it changes; tested on an S918U1 (24 fps, the Pro video rates, the 10× at UHD 25). `hideksu`: `install.sh` also accepts the S918U1's `-2` patched `services.jar` (`db2a7e5f53df80f357ede496f7af95c3`) while it is still bound during an update. Charging watts and the Wi-Fi 7 icon: a payload recipe for the S918U1 (`payloads/chargewatts-S918U1.sh`) and its two inputs; the `CW_ROWS` rows, `CW_MD5` and the `PAYLOADS` line follow once CI has built it.
