@@ -369,6 +369,19 @@ daemon_kill() {
     done
   done
 }
+# A helper daemon keeps running the code of the module version that started it. After an update, a soft reboot
+# doesn't end them and an apply left them running, so the old code ran until the next full restart (#120). dver_set NAME
+# records which version started it (in /dev: gone at a reboot, with the daemons); daemon_fresh NAME... ends the ones
+# running without the current version recorded, for the caller to start again.
+dver_set() { mod_ver > /dev/s23tweaks_dver.$1; }
+daemon_fresh() {
+  for df_n in "$@"; do
+    running $df_n || continue
+    [ "$(cat /dev/s23tweaks_dver.$df_n 2>/dev/null)" = "$(mod_ver)" ] && continue
+    daemon_kill $df_n; sleep 1
+    log "$df_n: restarted: it was started by an older version of the module"
+  done
+}
 rec_start() {
   if rec_off; then running recorder && daemon_kill recorder; return 0; fi
   # a recorder from an older version keeps its old size until stopped; restart it with the current one
@@ -1065,8 +1078,9 @@ airdrop_post() {
   touch /apex/apex-info-list.xml
   # "running X || (...) &" put the whole list in the background: a copy of this shell (named "tweaks.sh apply
   # <picks>" in ps) stayed behind waiting on each daemon for the rest of the boot. Only the daemon goes now.
+  daemon_fresh loop guard moseyheal
   for dn in loop guard moseyheal; do
-    running $dn || { (exec setsid sh $D/tweaks.sh $dn </dev/null >/dev/null 2>&1) & }
+    running $dn || { (exec setsid sh $D/tweaks.sh $dn </dev/null >/dev/null 2>&1) & dver_set $dn; }
   done
   n=20; until service check com.google.android.moseyservice.IMoseyService/default | grep -q found; do
     n=$((n-1)); [ $n = 0 ] && fail "IMoseyService did not register"; sleep 1; done
@@ -3649,7 +3663,8 @@ ah_add() {   # add the element to Samsung's value; nothing to add to before Sams
 }
 applehotspot_apply() {
   RP=/data/adb/ksu/bin/resetprop
-  ah_on || { (exec setsid sh $D/tweaks.sh hotspotie </dev/null >/dev/null 2>&1) & }
+  daemon_fresh hotspotie
+  ah_on || { (exec setsid sh $D/tweaks.sh hotspotie </dev/null >/dev/null 2>&1) & dver_set hotspotie; }
   n=10; until ah_on; do n=$((n-1)); [ $n = 0 ] && { log "applehotspot: the helper didn't start"; return 1; }; sleep 0.5; done
   if ah_live; then log "applehotspot: on; the hotspot sends Apple's Personal Hotspot element"
   elif pidof hostapd >/dev/null; then log "applehotspot: on; turn Mobile Hotspot off and on once: the running hotspot started without the element"
@@ -4312,6 +4327,10 @@ restart_framework() {
 
 # ---------- Why a tweak can't run on this phone, and whether it's on (probe, apply log) ----------
 mod_ver() { if [ $MODULE = 1 ]; then grep -m1 '^version=' $D/module.prop | cut -d= -f2; else echo "script (install.sh)"; fi; }
+# applied_old: this boot's tweaks were applied by another module version than the one installed now. A soft reboot
+# after an update runs no apply (service.sh runs at a full boot only), so the old apply stays in effect (#120). An
+# apply by a version from before this check wrote no applied.ver: that counts as another version too.
+applied_old() { [ $MODULE = 1 ] && [ -e /dev/s23tweaks_applied ] && [ "$(cat $V/applied.ver 2>/dev/null)" != "$(mod_ver)" ]; }
 phone_facts() {
   model=$(getprop ro.product.model); build=$(getprop ro.build.PDA); csc=$(getprop ro.csc.sales_code)
   PDA=$build; : "${KREL:=$(uname -r)}"
@@ -4824,6 +4843,7 @@ $CF_PROFPS"
   [ -n "$off" ] && log "not on:$off (the reason is in the lines above)"
   qk_save
   touch /dev/s23tweaks_applied   # lets the boot apply know this boot already has them
+  mod_ver > $V/applied.ver       # which version made them (applied_old)
   log "DONE"
   APPLY_END=done   # for apply_exit's notification
   ;;
@@ -4849,9 +4869,11 @@ probe)
   sim=$(getprop gsm.sim.operator.numeric | cut -d, -f1)   # MCC+MNC of the first SIM; 404/405/406 = India
   printf '{"version":"%s","module":%s,"phone":{"model":"%s","firmware":"%s","csc":"%s","android":"%s","kernel":"%s","gms":%s,"sim":"%s"},' \
     "$ver" "$( [ $MODULE = 1 ] && echo true || echo false)" "$rmodel" "$build" "$rcsc" "$android" "$kern" "${gms:-0}" "$sim"
-  # "dead": the helper daemons that should be running and aren't (dead_daemons), for "a helper isn't running"
-  printf '"picked":"%s","autostart":%s,"applying":%s,"dead":[%s],"tweaks":[' "$(migrate_choices "$(cat $V/choices 2>/dev/null)")" \
-    "$( [ -f $V/autostart ] && echo true || echo false)" "$( lock_alive && echo true || echo false)" "$(dead_daemons)"
+  # "dead": the helper daemons that should be running and aren't (dead_daemons), for "a helper isn't running";
+  # "stale": what's in effect was applied by an older module version (applied_old), for "not applied yet"
+  printf '"picked":"%s","autostart":%s,"applying":%s,"dead":[%s],"stale":%s,"tweaks":[' "$(migrate_choices "$(cat $V/choices 2>/dev/null)")" \
+    "$( [ -f $V/autostart ] && echo true || echo false)" "$( lock_alive && echo true || echo false)" "$(dead_daemons)" \
+    "$( applied_old && ! lock_alive && echo true || echo false)"
   pj_sep=""
   for pj_x in $TWEAK_IDS; do
     pj_w=$(why_not $pj_x); if [ -z "$pj_w" ]; then pj_av=true; else pj_av=false; fi
@@ -5004,6 +5026,7 @@ status)
   [ -e $REMOVED ] && echo "note: $REMOVED_MSG"
   echo "saved choices: $(migrate_choices "$(cat $V/choices 2>/dev/null)"); $(sh $D/tweaks.sh autostart)"
   dd=$(dead_daemons | tr -d '"' | sed 's/,/, /g'); [ -n "$dd" ] && echo "daemons:  not running: $dd (apply again to start them)"
+  applied_old && echo "applied:  by $(cat $V/applied.ver 2>/dev/null || echo 'an older version'), not by the installed $(mod_ver) (apply again)"
   echo "airdrop:  modules [$(grep -oE '^(wonder|bwfix) ' /proc/modules | tr -d '\n')]," \
        "Mosey $(bound /system_ext/bin && echo on || echo off), daemon $(running loop && echo running || echo stopped)," \
        "Mosey service $(service check com.google.android.moseyservice.IMoseyService/default | grep -q ': found' && echo registered || echo "not registered")"
