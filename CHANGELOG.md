@@ -3,6 +3,7 @@
 ## v1.8.25
 
 - **Clearer reason when AirDrop and Wi-Fi 7 are unavailable on a custom kernel** (#133). On a supported firmware with a kernel that isn't Samsung's stock one, the module page and the installer said "needs firmware ..." although the firmware was in the list. They now say the kernel is the reason and point to the untested `allow-any-kernel` opt-in. Only the message changes.
+- **After a module update, the old version's code no longer keeps running unnoticed** (#120). A soft reboot after an update runs no apply (the boot apply runs at a full restart only), so the previous version's apply stayed in effect and the module page didn't say so. The page now shows *Updated to vX, not applied yet* with an *Apply again* button, and the status in the report says the same. The helper daemons (`loop`, `guard`, `moseyheal` for AirDrop, `hotspotie` for `applehotspot`) used to keep the code of the version that started them until a full restart; an apply now restarts the ones an older version started.
 
 ## v1.8.24
 
