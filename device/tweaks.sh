@@ -81,8 +81,9 @@ QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Sha
 # S918NKSS8GZK3 (#124): 0 CRC mismatches (kocompat on the phone's modules), amss20.bin same as AGZK4's; untested.
 # SC52DOMS1FZK7 (Docomo SC-52D, #127): 0 CRC mismatches (kocompat on the reporter's modules), same amss20.bin as AGZK4.
 # S9180ZHS8GZK4 (#142): 0 CRC mismatches (kocompat on the reporter's modules), same amss20.bin as AGZK4; untested.
+# S918U1UES8GZK4 (#151): 0 CRC mismatches (kocompat on the phone's modules), same amss20.bin as AGZK4; untested.
 AIRDROP_KBASE=5.15.197-android13-8-34343818-ab
-AIRDROP_FW="S918WVLU8GZIF S918BXXUAGZIF S918U1UEU8GZIF S918USQU8GZIF S918NKSU8GZIF S9180ZHU8GZIF S918BXXSAGZK4 S918NKSS8GZK3 SC52DOMS1FZK7 S9180ZHS8GZK4"
+AIRDROP_FW="S918WVLU8GZIF S918BXXUAGZIF S918U1UEU8GZIF S918USQU8GZIF S918NKSU8GZIF S9180ZHU8GZIF S918BXXSAGZK4 S918NKSS8GZK3 SC52DOMS1FZK7 S9180ZHS8GZK4 S918U1UES8GZK4"
 # KREL: the kernel release, read once (a probe asked uname up to a dozen times). Cleared first: a variable of that
 # name in the caller's environment must not stand in for it.
 KREL=""; PDA=""   # PDA: the firmware name (ro.build.PDA), set by phone_facts
@@ -138,6 +139,7 @@ hideksu:80e4e864af2fb04dc0290a00d639821d hideksu-80e4e864-3.tar.gz 8a4e365663cf2
 hideksu:5555d2bd3636300e066c91298d9b391d hideksu-5555d2bd-3.tar.gz 0f501f09dc94c5bf09c117d2870405a3132c443d14bd5e9dda27ffb1598f1058
 hideksu:c1384c86ca46dd1e9d946b56f23e74b4 hideksu-c1384c86-3.tar.gz d6670e932d068308eafdd0c33979d50d64529619a93c2d29958a586fae484d3b
 hideksu:e8abde9aafab90d6bed1a81006922289 hideksu-e8abde9a-3.tar.gz 007e96ddcd1ba4b99c26d2e09ced88a67cbc9668f83a2add5419a75c3df1b874
+hideksu:75c8485bd538c7a38887a89d5ba73d9d hideksu-75c8485b-3.tar.gz 977badf9c10fbf9c88a0067df3e465eaba8765235fc6fc587ff33125a36ef620
 camerahdr camerahdr-S918WVLU8GZIF.tar.gz ed4d9be902918d1d014b91d3fd53cec42512f58744a398ec4e0888be04116bcc
 hdr2023 hdr2023-S918WVLU8GZIF.tar.gz 0f31937af2f04e2edcf1a2319298dfb97e3493aea558be6f3e0070fdb9b37eba
 audioeraser audioeraser-S918WVLU8GZIF.tar.gz a11d2868b3d8ba0121554ea2a31bb65256e0c141c6033c4e6ddb4770f4d11704
@@ -154,7 +156,8 @@ SETTINGS=/system/priv-app/SecSettings/SecSettings.apk
 # (tools/eadpatch.py makes the patch and prints both for another firmware's APK)
 SETTINGS_EAD="S918WVLU8GZIF 5b8afa24f17e090d57380b8ebbd3dcee f499f2e574a47eca0414f470e1ae20e8
 S918BXXUAGZIF 5b20b1a68f94d01bba5a776e15ffdc30 de6d142d238849198810dfe70fada8dd
-S918U1UEU8GZIF 63b554730654baa0be881306172034bd 59801a6159d3a99d677de04d1c299ee6"
+S918U1UEU8GZIF 63b554730654baa0be881306172034bd 59801a6159d3a99d677de04d1c299ee6
+S918U1UES8GZK4 8d1e715fb2f1fea11f5da300e4a804f4 dd0612d1cf0e8c6b251c914c495f69f7"
 ead_row() { echo "$SETTINGS_EAD" | awk -v b="${PDA:-$(getprop ro.build.PDA)}" '$1 == b'; }
 ead_builds() { echo "$SETTINGS_EAD" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//; s/ / or /g'; }
 # Patch files hold "<byte offset> <octal value>" lines and are LF in the repo; a CRLF checkout
@@ -166,7 +169,8 @@ ead_builds() { echo "$SETTINGS_EAD" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $
 # firmware, stock md5, md5 with files/SecSettings-nh-<firmware>.patch, md5 with the colortone patch,
 # md5 with both (tools/nhpatch.py makes them)
 SETTINGS_NH="S918BXXUAGZIF 5b20b1a68f94d01bba5a776e15ffdc30 9d87d879ce01bd65c98cd7dfcf1063ab de6d142d238849198810dfe70fada8dd 854ca78b2a6c9cd2020d1326a0c5a13a
-S918U1UEU8GZIF 63b554730654baa0be881306172034bd d7831402f307b1edafcbf8eb2f92fd49 59801a6159d3a99d677de04d1c299ee6 95a0c103f5f49eb30b547885b1b0da16"
+S918U1UEU8GZIF 63b554730654baa0be881306172034bd d7831402f307b1edafcbf8eb2f92fd49 59801a6159d3a99d677de04d1c299ee6 95a0c103f5f49eb30b547885b1b0da16
+S918U1UES8GZK4 8d1e715fb2f1fea11f5da300e4a804f4 4a0e0104b5b2e1958ce324a0d1908542 dd0612d1cf0e8c6b251c914c495f69f7 9c387eee22f385862511ff66dac45d6d"
 nh_row() { echo "$SETTINGS_NH" | awk -v b="${PDA:-$(getprop ro.build.PDA)}" '$1 == b'; }
 nh_builds() { echo "$SETTINGS_NH" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//; s/ / or /g'; }
 CAM_APK=/system/priv-app/SamsungCamera/SamsungCamera.apk
@@ -175,7 +179,8 @@ CAM_APK=/system/priv-app/SamsungCamera/SamsungCamera.apk
 # works; tools/cam24patch.py makes the patch and prints both md5s for another APK.
 CAMERA_24FPS="174e38e111f53c92eea54fd8b9a8c1c6 b22942b22ec14896bc02277d319b7623 SamsungCamera-24fps-S918BXXUAGZIF.patch S918BXXUAGZIF
 e7c89df10d6607ea1ddeedceee961903 650dc854741a92f54be455fc19cd4c89 SamsungCamera-24fps-17.0.00.43.patch S918WVLU8GZIF
-44a93141af7fe2d48c10bf424eb9801f abbbd0edd129cbd6a02e9f12a32dee31 SamsungCamera-24fps-S918BXXUAGZIF.patch S918U1UEU8GZIF"
+44a93141af7fe2d48c10bf424eb9801f abbbd0edd129cbd6a02e9f12a32dee31 SamsungCamera-24fps-S918BXXUAGZIF.patch S918U1UEU8GZIF
+8d741e5d958ede8c6b7133e16e5b16f9 c6a31185aa70d89073c4c096dc07d78f SamsungCamera-24fps-S918U1UES8GZK4.patch S918U1UES8GZK4"
 # the row for the Camera APK in place now (stock, or our patched copy bound over it)
 cam24_row() { m=$(md5 $CAM_APK); echo "$CAMERA_24FPS" | awk -v m="$m" '$1 == m || $2 == m'; }
 # the bound Camera APK is one whose patch also unhides the 10x (the patch header says so)
@@ -3708,7 +3713,8 @@ c438dd27a76486855d01e74379e13b5d 163e0c3bcae291cd4ad08df1e5ec2fb5 SM-S918U1
 80e4e864af2fb04dc0290a00d639821d 72c99ea2a9a640c9f8a31a710fd7a40a SM-S918B S918BXXSAGZK4
 5555d2bd3636300e066c91298d9b391d c88be23ed6cc382db0fb6e29727ae11b SM-S9180 S9180ZHS8GZK4
 c1384c86ca46dd1e9d946b56f23e74b4 f8133741eddde37f1421ae5b65b31513 SM-S918N S918NKSS8GZK3
-e8abde9aafab90d6bed1a81006922289 811b97e4b5deb371224c29a0d1a521ad SC-52D SC52DOMS1FZK7"
+e8abde9aafab90d6bed1a81006922289 811b97e4b5deb371224c29a0d1a521ad SC-52D SC52DOMS1FZK7
+75c8485bd538c7a38887a89d5ba73d9d effdf7126b80fe9a563268972e759823 SM-S918U1 S918U1UES8GZK4"
 # services.jar is bound from our tmpfs (hideksu_apply's, or a test build put there by hand)
 hks_ours() { grep -F " $KSUJAR " /proc/self/mountinfo 2>/dev/null | grep -q " - tmpfs s23tweaks_svc "; }
 # the row for the services.jar in place now (stock, or our patched copy bound over it)

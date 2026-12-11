@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.28
+
+- **SM-S918U1 S918U1UES8GZK4 support** (#151). Adds firmware-specific `hideksu`, colour tone, Notification highlights and Camera 24 fps/10x patches. The existing AirDrop/Wi-Fi 7 modules pass `tools/kocompat.py` with 0 CRC mismatches and the firmware's `amss20.bin` matches the existing GZK4 payload source. MD5s and kernel compatibility were checked on a phone; the firmware-specific tweaks have not yet been applied on-device.
+
 ## v1.8.27
 
 - **`wifi7` is no longer offered on S9180ZHS8GZK4** (SM-S9180; #142). With `wifi7` on, the S24 `wpa_supplicant` connected (`11be`) but the connection barely worked on 2.4 and 5 GHz, with or without a VPN ad blocker: pages stalled, DNS failed, Android showed "no internet". The log showed the driver rejecting the supplicant's private commands (`errno:524`). The module page now shows `wifi7` as not available on that firmware and the apply skips it; `airdrop` is unchanged and doesn't need it.
