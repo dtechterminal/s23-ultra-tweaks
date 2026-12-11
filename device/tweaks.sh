@@ -71,7 +71,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed nosecure"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed nosecure aptxhd"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -2236,6 +2236,70 @@ tenbit_prep() {   # gets the patched copy ready; cam_apply binds and checks it
   CAM_ON="$CAM_ON tb"
 }
 
+# aptX HD (experimental): Samsung ships the aptX HD encoder in libbluetooth_jni.so but
+# isSupportedCodecSs() returns false for codec type 3 ("Disable APTX HD"). One byte
+# (cmp w8,#3 -> cmp w8,#7) lets type 3 through; types 5/6 keep their own checks. The patched
+# copy is made on the phone from its own stock library (device/files/*.patch) and bound over
+# the APEX library; hardware offload also needs aptx_hd in
+# persist.bluetooth.samsung.a2dp_offload.cap (saved and restored on unpick). Verified on
+# SM-S918BXXSAGZK4: aptX HD registers in codecConfigOffloading; playback needs an aptX HD
+# device selected in Developer options.
+AX_LIB=/apex/com.android.bt/lib64/libbluetooth_jni.so
+AX_STOCK_MD5=c4064afd6508ad8e73b966e4f5c380b2
+AX_PATCHED_MD5=2b22dd2a14c88c2c97fc9784eb54dccc
+AX_UNDO=$V/undo/aptxhd_cap
+AX_PROP=persist.bluetooth.samsung.a2dp_offload.cap
+ax_target() { readlink -f $AX_LIB; }
+ax_cap_on() {   # 0 if it set the property (saving what was there first)
+  cap=$(getprop $AX_PROP)
+  case "$cap" in *aptx_hd*) return 1 ;; esac
+  [ -f $AX_UNDO ] || { mkdir -p $V/undo; getprop $AX_PROP > $AX_UNDO; }
+  [ -n "$cap" ] && setprop $AX_PROP "$cap-aptx_hd" || setprop $AX_PROP aptx_hd
+}
+ax_cap_off() {   # put the offload caps back as they were; 0 if it changed
+  [ -f $AX_UNDO ] || return 1
+  setprop $AX_PROP "$(cat $AX_UNDO)"; rm -f $AX_UNDO
+}
+aptxhd_apply() {
+  t=$(ax_target); [ -n "$t" ] && [ -f "$t" ] || { log "aptxhd: no Bluetooth library at $AX_LIB; skipped"; return 1; }
+  sm=$(md5 $AX_LIB)
+  if [ "$sm" = $AX_PATCHED_MD5 ]; then
+    ax_cap_on && owe "aptxhd: Bluetooth library"   # only a changed property needs the restart
+    log "aptxhd: already on"; return 0
+  fi
+  [ "$sm" = $AX_STOCK_MD5 ] || { log "aptxhd: Bluetooth library isn't the build the patch was made for (md5 $sm); skipped"; return 1; }
+  P=$V/libbluetooth_jni.aptxhd.so
+  if [ "$(md5 $P 2>/dev/null)" != $AX_PATCHED_MD5 ]; then
+    cp $AX_LIB $P.new || { log "aptxhd: no room for a copy; skipped"; return 1; }
+    grep -v '^#' $D/files/libbluetooth_jni-aptxhd-S918BXXSAGZK4.patch | tr -d '\r' | while read off oct; do
+      printf "\\$oct" | dd of=$P.new bs=1 seek=$off conv=notrunc 2>/dev/null; done
+    [ "$(md5 $P.new)" = $AX_PATCHED_MD5 ] || { rm -f $P.new; log "aptxhd: patch gave the wrong library; skipped"; return 1; }
+    mv $P.new $P || { rm -f $P.new; log "aptxhd: couldn't replace $P"; return 1; }
+    log "aptxhd: patched copy made from the phone's own Bluetooth library"
+  fi
+  chown 0:0 $P; chmod 644 $P; chcon --reference=$t $P 2>/dev/null || true
+  ax_cap_on
+  mount -o bind,ro $P $t || { log "aptxhd: couldn't bind the patched Bluetooth library; skipped"; return 1; }
+  owe "aptxhd: Bluetooth library"
+  log "aptxhd: aptX HD on (select aptX HD in Developer options with an aptX HD device)"
+  grep -q '>On<' /data/user/0/com.samsung.android.soundassistant/shared_prefs/dual_app_sound.xml 2>/dev/null &&
+    log "aptxhd: Separate app sound (MultiSound) is on: aptX HD hardware offload needs it off"
+}
+aptxhd_off() {
+  t=$(ax_target); bp=0; [ -n "$t" ] && bound $t && bp=1
+  [ -f $AX_UNDO ] || [ $bp = 1 ] || return 0
+  if [ $bp = 1 ]; then
+    while bound $t; do umount -l $t || break; done   # the Bluetooth process has the library mapped
+    if bound $t; then
+      log "aptxhd: the patched Bluetooth library is still bound; it stays until a reboot (the saved offload caps are kept)"
+      return 1
+    fi
+  fi
+  ax_cap_off
+  owe "aptxhd: Bluetooth library"
+  log "aptxhd: off (stock Bluetooth library and properties back; the framework restart applies it)"
+}
+
 # Super steady's horizontal lock (camextras). Samsung Camera asks for it with Super steady = 2, which the
 # S23's camera driver treats as plain Super steady: the picture turns with the phone. The S23's EIS v3
 # stabilizer (Qualcomm) has horizon levelling, switched on by the EIS tuning (off for Super steady here)
@@ -4395,6 +4459,7 @@ why_not() {
     camerahdr) grep -q "<SEC_FLOATING_FEATURE_$CH_KEY>[^<]" $FF 2>/dev/null || echo "this firmware has no $CH_KEY camera setting to add the HDR steps to" ;;
     videosoftening|afcontrol|aelimit) ff_ok || echo "this firmware's $FF can't be edited" ;;
     tenbit) [ -f $TB_LIB ] || echo "this phone has no $TB_LIB" ;;
+    aptxhd) case "$(md5 $AX_LIB 2>/dev/null)" in $AX_STOCK_MD5|$AX_PATCHED_MD5) ;; *) echo "no aptX HD patch for this build's Bluetooth library (checked by MD5)" ;; esac ;;
     wearretry) [ -x $AIR/sqlite3 ] || echo "needs the AirDrop download (its sqlite3 sets the flag): pick AirDrop, apply, then pick this" ;;
     # an older version's patched SystemUI still mounted (an upgrade before a reboot) hides the stock md5; it was
     # built for this phone's stock SystemUI and rows are only ever added, so it counts; cw_apply swaps it
@@ -4536,6 +4601,7 @@ is_on() {
     # only a bind can put a patched Settings there, so without one there's nothing to hash
     colortone) bound $SETTINGS || return 1; sm=$(md5 $SETTINGS); set -- $(ead_row); [ "$sm" = "${3:-none}" ] || [ "$sm" = "$(nh_row | cut -d' ' -f5)" ] ;;
     tenbit) bound $TB_LIB && [ "$(md5 $TB_LIB)" = "$(md5 $V/tenbit.so)" ] ;;
+    aptxhd) [ "$(md5 $AX_LIB 2>/dev/null)" = $AX_PATCHED_MD5 ] && echo "$(getprop $AX_PROP)" | grep -q aptx_hd ;;
     galaxyai) bound /system/priv-app/SamsungSmartSuggestions/SamsungSmartSuggestions.apk ;;
     highlights) nh_on && bound $FF && grep -q '<SEC_FLOATING_FEATURE_GENAI_CONFIG_LLM_VERSION>0\.[7-9][0-9]' $FF 2>/dev/null ;;
     hideksu) hideksu_on ;;
@@ -4773,6 +4839,7 @@ $CF_PROFPS"
     else owe "vulkan: renderer"; setprop debug.hwui.renderer skiavk; : > $VK_SET; log "vulkan: apps render with Skia on Vulkan"; fi
   fi
   has hideksu && hideksu_apply   # patched services.jar: needs a framework restart to load
+  if has aptxhd; then aptxhd_apply; else aptxhd_off; fi
   ff_apply && rst_was=1
   if has hotspot6g; then hotspot6g_pre   # after india, which may set the country to IN
   elif [ "$(getprop $H6_PROP)" = 1 ]; then
@@ -5111,6 +5178,7 @@ cleanup)
     if dual5g_restore; then say "dual5g: original modem file restored"
     else say "dual5g: COULD NOT restore the modem file; the original stays in $D5G_SD"; cp -r $D5G $D5G_SD/state 2>/dev/null; fi
   fi
+  ax_cap_off && say "aptxhd: A2DP offload caps back as they were"
   nh_off && say "highlights: notification intelligence settings back to stock"
   rambler_off && say "rambler: Gboard's flag overrides restored"
   un_off && say "usbncm: USB tethering uses RNDIS again"

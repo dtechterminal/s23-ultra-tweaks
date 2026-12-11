@@ -174,6 +174,7 @@ applehotspot|A|-|1|Hotspot as an iPhone Personal Hotspot: the Mobile Hotspot add
 lmkfix|E|-|1|Fewer app reloads: Android's memory killer stops closing background apps every few seconds. Samsung's lmkd counts zram as if it held only as much as it uses (ratio 1), so it thinks swap is nearly full with gigabytes free; this sets its own swap_compression_ratio to 3 (zram measured at about 3x). Lasts until a reboot
 netspeed|C|-|1|Network speed in the status bar: shows how fast data is moving (Samsung's own speed meter, which SystemUI has but Settings hides on most S23 firmware). Stays after a reboot until you unpick it
 nosecure|E|-|1|Screenshots everywhere: apps can no longer block screenshots, screen recording or Circle to Search (Android's own developer switch; lasts until a reboot, set again at boot; streaming apps' DRM video can still be black; protected screens also show in Recents; pick it by number)
+aptxhd|A|-|1|aptX HD: the aptX HD codec Samsung disables, for aptX HD headphones (48 kHz / 24-bit; patched copy of the phone's own Bluetooth library, checked by MD5; select aptX HD in Developer options with an aptX HD device; pick it by number)
 # <<< TWEAKS
 EOF
 avail=(); why=()
@@ -506,6 +507,7 @@ case " $picked " in *" autoframe "*) info "4K auto framing was reported to make 
 case " $picked " in *" weather "*) info "Weather effect: Wallpaper and style > Lock screen > Weather > Done. It animates only for rain, snow, fog or daytime sun." ;; esac
 case " $picked " in *" bargein "*) info "Bixby barge-in is untested; turn it off if anything misbehaves." ;; esac
 case " $picked " in *" applehotspot "*) info "Hotspot as an iPhone Personal Hotspot: turn Mobile Hotspot off and on once, then join it from the Mac. macOS treats it as an iPhone hotspot (expensive, Low Data Mode). Turning the hotspot off and on drops its clients." ;; esac
+case " $picked " in *" aptxhd "*) info "aptX HD: connect an aptX HD device, then Developer options > Bluetooth audio codec > aptX HD. Separate app sound (MultiSound) must be off for hardware offload." ;; esac
 case " $picked " in *" hotspot6g "*) info "6 GHz hotspot: Settings > Connections > Mobile Hotspot > Band > 6 GHz (security must be WPA3)." ;; esac
 case " $picked " in *" dual5g "*) info "Dual SIM 5G: the modem restarts once (~15 s without signal). Original modem file: Download/s23tweaks-modem-backup. Undo: un-pick it and apply." ;; esac
 case " $picked " in *" india "*) info "India config: the phone reports itself as the Indian model so Samsung Wallet India (UPI) and the 6 GHz hotspot work. If Samsung Wallet still says 'not supported', clear its storage (Settings > Apps > Samsung Wallet > Storage > Clear data) and reopen it." ;; esac

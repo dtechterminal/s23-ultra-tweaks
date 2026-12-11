@@ -1,9 +1,14 @@
 # Changelog
 
+## v1.8.28
+
+- **aptX HD (`aptxhd`, pick it by number).** Enables the aptX HD codec Samsung disables in `isSupportedCodecSs()`: one byte patched in the phone's own `libbluetooth_jni.so` (exact MD5 checked; the patched copy is made on the phone) plus `aptx_hd` in the A2DP offload capability property. Software encoding and hardware offload at 48 kHz / 24-bit as reported in #141; registration verified on SM-S918BXXSAGZK4.
+
 ## v1.8.27
 
 - **`wifi7` is no longer offered on S9180ZHS8GZK4** (SM-S9180; #142). With `wifi7` on, the S24 `wpa_supplicant` connected (`11be`) but the connection barely worked on 2.4 and 5 GHz, with or without a VPN ad blocker: pages stalled, DNS failed, Android showed "no internet". The log showed the driver rejecting the supplicant's private commands (`errno:524`). The module page now shows `wifi7` as not available on that firmware and the apply skips it; `airdrop` is unchanged and doesn't need it.
 - **Hide root on SC52DOMS1FZK7** (Docomo SC-52D; #127). A patched `services.jar` built by CI from the stock one in Samsung's `SC52DOMS1FZK7` firmware (md5 `e8abde9a`, the same file as on the reporter's phone). The reporter's test build stayed up: the patched jar was compiled and bound, the framework restarted cleanly, and their banking and root-checker apps no longer found root. Not tested on our phone.
+
 ## v1.8.26
 
 - **AirDrop and Wi-Fi 7 on S9180ZHS8GZK4** (SM-S9180, the GZK4 update; #142). GZK4 runs the same GKI kernel build (34343818) as GZIF, so the existing modules are used unchanged: `tools/kocompat.py` found 0 symbol CRC mismatches for `kiwi_v2.ko`, `wonder.ko`, `mhifix.ko` and `bwfix.ko` against the reporter's stock modules, and their `amss20.bin` is byte-identical to S918BXXSAGZK4's (5,890,112 bytes, md5 `a5a7b32b…`). `tools/modcmp.py` wasn't run. The reporter's test build stayed up, Wi-Fi reconnected and receiving a photo from an iPhone worked. With `wifi7` on, their Wi-Fi 7 router (ASUS) connected but showed "no internet", while without `wifi7` it connects as Wi-Fi 6; this is still being looked into, so leave `wifi7` off if you see it. `S9180ZHS8GZK4` is added to `AIRDROP_FW`.

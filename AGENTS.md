@@ -31,6 +31,7 @@ The release is built and tested for exactly one setup:
 | Piece | Firmware-specific? | What to redo |
 |---|---|---|
 | `battery`, `features` | No (One UI 9 floating features) | Check that the tags still exist in `/system/etc/floating_feature.xml` |
+| `aptxhd` | **Yes**: the exact stock `libbluetooth_jni.so` (keyed on its MD5) | New row: patch file in `device/files/` (`<offset> <octal byte>`, stock and patched MD5s in the header) and `AX_STOCK_MD5`/`AX_PATCHED_MD5` in `device/tweaks.sh` |
 | `hotspot6g` | Mostly no | Re-check `SemWifiApServiceImpl.supportWifiAp6GBasedOnCountry()` in `/system/framework/semwifi-service.jar` still honours `vendor.wifiap.6gbandcountry` under `SemWifiManager.MHSDBG`, and that `SemWifiApCust.DBG` (framework.jar) still comes from `ro.product_ship` |
 | `nosecure` | No (AOSP's `disable_secure_windows`) | Re-check in `services.jar` that `WindowState.isSecureLocked()` still returns false first when `WindowManagerService.mDisableSecureWindows` is set, that `WindowManagerService$SettingsObserver.updateDisableSecureWindows()` still gates only on `ro.debuggable`, and that `dumpsys window windows` still prints `mDisableSecureWindows=` |
 | `callrec`, `india` | `callrec`: no (decodes the phone's own file). `india`: One UI 9 | `india`: new INS files from a matching firmware (see "Carrier config") |
