@@ -2,6 +2,7 @@
 
 ## v1.8.27
 
+- **SM-S918B (`S918BXXSAGZK4`): `profps`, `colortone` and the `highlights` Settings page, and a `chargewatts` recipe.** `CAMERA_24FPS`, `SETTINGS_EAD`, `SETTINGS_NH` and `install.sh`'s `can_ct` add `S918BXXSAGZK4` with its generated patches (24 fps Video / 10x, Adaptive color tone and Notification highlights tested on an SM-S918B on AGZK4). `payloads/chargewatts-S918B-GZK4.sh` and its two `inputs.txt` entries add the `chargewatts` / `wifi7icon` recipe; `CW_ROWS`, `CW_MD5` and the `PAYLOADS` line follow once CI has built it.
 - **`wifi7` is no longer offered on S9180ZHS8GZK4** (SM-S9180; #142). With `wifi7` on, the S24 `wpa_supplicant` connected (`11be`) but the connection barely worked on 2.4 and 5 GHz, with or without a VPN ad blocker: pages stalled, DNS failed, Android showed "no internet". The log showed the driver rejecting the supplicant's private commands (`errno:524`). The module page now shows `wifi7` as not available on that firmware and the apply skips it; `airdrop` is unchanged and doesn't need it.
 - **Hide root on SC52DOMS1FZK7** (Docomo SC-52D; #127). A patched `services.jar` built by CI from the stock one in Samsung's `SC52DOMS1FZK7` firmware (md5 `e8abde9a`, the same file as on the reporter's phone). The reporter's test build stayed up: the patched jar was compiled and bound, the framework restarted cleanly, and their banking and root-checker apps no longer found root. Not tested on our phone.
 ## v1.8.26
