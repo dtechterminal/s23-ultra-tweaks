@@ -2,6 +2,7 @@
 
 ## v1.8.27
 
+- **Module page: the list of what Apply changes can be collapsed.** The tray above the Apply button keeps its list of what turns on and off in a `<details>` that starts open and remembers if you close it (`s23t.trayOpen`); the warnings about what the apply does (restart, Wi-Fi drop) stay visible either way. Untested on a phone beyond the mock page.
 - **`wifi7` is no longer offered on S9180ZHS8GZK4** (SM-S9180; #142). With `wifi7` on, the S24 `wpa_supplicant` connected (`11be`) but the connection barely worked on 2.4 and 5 GHz, with or without a VPN ad blocker: pages stalled, DNS failed, Android showed "no internet". The log showed the driver rejecting the supplicant's private commands (`errno:524`). The module page now shows `wifi7` as not available on that firmware and the apply skips it; `airdrop` is unchanged and doesn't need it.
 - **Hide root on SC52DOMS1FZK7** (Docomo SC-52D; #127). A patched `services.jar` built by CI from the stock one in Samsung's `SC52DOMS1FZK7` firmware (md5 `e8abde9a`, the same file as on the reporter's phone). The reporter's test build stayed up: the patched jar was compiled and bound, the framework restarted cleanly, and their banking and root-checker apps no longer found root. Not tested on our phone.
 ## v1.8.26
