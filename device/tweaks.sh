@@ -71,7 +71,7 @@ lock_alive() { lp=$(cat $APPLY_LOCK/pid 2>/dev/null); [ -n "$lp" ] && kill -0 "$
 # before the rest of the script is read.
 [ "$1" = applying ] && { if lock_alive; then echo 1; else echo 0; fi; exit 0; }
 STAYS_TILL_REBOOT="airdrop wifi7 battery india callrec vulkan audioeraser hdr2023 colortone highlights tenbit galaxyai settingssearch hideksu profps"
-TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed nosecure"
+TWEAK_IDS="airdrop battery features wearretry callrec india hotspot6g wifi7 display logvideo vulkan camerahdr hdr2023 audioeraser colortone galaxyai highlights camextras autoframe settingssearch bargein callscreen tenbit hideksu weather wideflash prowbtint zoomrocker videosoftening afcontrol aelimit slowmoaf extstorage anamorphic profps uhd60lenses dual5g nronly natroam rambler chargewatts wifi7icon nowbriefnews camlab usbncm applehotspot lmkfix netspeed nosecure photoopts"
 GMS_MIN=261125000                            # Play services 26.11, the first with Mosey support
 QS_PKG=com.samsung.android.app.sharelive      # Quick Share: AirDrop is its "Share with Apple devices"
 # Firmware the AirDrop/Wi-Fi 7 kernel modules are checked against (one line each, read by customize.sh).
@@ -4393,7 +4393,7 @@ why_not() {
       pkg_has $WX_LIVE || { echo "this phone has no Samsung live wallpaper app ($WX_LIVE)"; return; }
       pkg_has com.samsung.android.app.dressroom || echo "this phone has no Wallpaper and style app (DressRoom)" ;;
     camerahdr) grep -q "<SEC_FLOATING_FEATURE_$CH_KEY>[^<]" $FF 2>/dev/null || echo "this firmware has no $CH_KEY camera setting to add the HDR steps to" ;;
-    videosoftening|afcontrol|aelimit) ff_ok || echo "this firmware's $FF can't be edited" ;;
+    videosoftening|afcontrol|aelimit|photoopts) ff_ok || echo "this firmware's $FF can't be edited" ;;
     tenbit) [ -f $TB_LIB ] || echo "this phone has no $TB_LIB" ;;
     wearretry) [ -x $AIR/sqlite3 ] || echo "needs the AirDrop download (its sqlite3 sets the flag): pick AirDrop, apply, then pick this" ;;
     # an older version's patched SystemUI still mounted (an upgrade before a reboot) hides the stock md5; it was
@@ -4507,6 +4507,7 @@ is_on() {
     zoomrocker) bound $CF && grep -q 'name="SUPPORT_VIDEO_MODE_ZOOM_ROCKER" value="true"' $CF 2>/dev/null ;;
     camlab) bound $CF && [ -n "$(camlab_on)" ] ;;
     videosoftening) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_VIDEO_SOFTENING>TRUE<' $FF 2>/dev/null ;;
+    photoopts) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_MOTIONPHOTO_AUTO_TRIM_MODE>TRUE<' $FF 2>/dev/null && { ! grep -q 'DOCUMENTSCAN_SOLUTIONS' $FF 2>/dev/null || grep -q 'COLOR_ENHANCE' $FF 2>/dev/null; } ;;
     afcontrol) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AFSPEED>TRUE<' $FF 2>/dev/null && grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AFSENSITIVITY>TRUE<' $FF 2>/dev/null ;;
     aelimit) grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AUTO_EXPOSURE_LIMIT>TRUE<' $FF 2>/dev/null ;;
     slowmoaf) bound $CF && grep -q 'name="SUPPORT_SLOW_MOTION_AF_DURING_RECORDING" value="true"' $CF 2>/dev/null && grep -q '<SEC_FLOATING_FEATURE_CAMERA_SUPPORT_AF_DURING_SLOWMOTION_RECORDING>TRUE<' $FF 2>/dev/null ;;
@@ -4758,6 +4759,21 @@ $CF_PROFPS"
   has afcontrol && { ff_set CAMERA_SUPPORT_AFSPEED TRUE; ff_set CAMERA_SUPPORT_AFSENSITIVITY TRUE; }
   has aelimit && ff_set CAMERA_SUPPORT_AUTO_EXPOSURE_LIMIT TRUE
   has slowmoaf && ff_set CAMERA_SUPPORT_AF_DURING_SLOWMOTION_RECORDING TRUE
+  # Motion Photo extras, document-scan colour enhance and portrait distortion correction (the S24
+  # floating-feature tags; tested on-device: the options appear, the shutter-sound defaults change)
+  if has photoopts; then
+    ff_set CAMERA_SUPPORT_MOTIONPHOTO_AUTO_TRIM_MODE TRUE
+    ff_set CAMERA_SUPPORT_MOTIONPHOTO_SOUND_TIMING TRUE
+    ff_set CAMERA_SUPPORT_MOTIONPHOTO_SOUND_TYPE TRUE
+    ff_set CAMERA_SUPPORT_VDIS_ON_MOTIONPHOTO TRUE
+    ff_set CAMERA_CONFIG_MOTIONPHOTO_CAPTURE_MODE '[[3,1],[3,0.5]]'
+    ff_set CAMERA_CONFIG_MOTIONPHOTO_DEFAULT_SOUND_TIMING picture_taken
+    ff_set CAMERA_CONFIG_MOTIONPHOTO_DEFAULT_SOUND_TYPE camera_shutter
+    ff_set CAMERA_CONFIG_SINGLE_PORTRAIT_DISTORTION_CORRECTION 'YUV,DPD'
+    ds=$(grep -o '<SEC_FLOATING_FEATURE_CAMERA_DOCUMENTSCAN_SOLUTIONS>[^<]*' $FF 2>/dev/null | sed 's/.*>//')
+    ds=${ds%,COLOR_ENHANCE}   # ours, from the bound copy of an earlier apply this boot; ff_apply rebuilds from stock
+    case ",$ds," in *,COLOR_ENHANCE,*) ;; *) [ -n "$ds" ] && ff_set CAMERA_DOCUMENTSCAN_SOLUTIONS "$ds,COLOR_ENHANCE" ;; esac
+  fi
   # (the camera driver's files, logvideo's, tenbit's and camextras', and its restart are cam_job's)
   # Bixby barge-in (untested): talk over Bixby while it answers, as on the S24
   has bargein && ff_set BIXBY_CONFIG_BARGEIN_PARAM_MODE 2
