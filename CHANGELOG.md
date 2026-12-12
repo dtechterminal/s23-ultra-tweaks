@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.28
+
+- **Rambler voice typing stays on after an apply** (#153). The apply stopped Gboard and then rewrote its `flag_override.xml` in place. Android restarts the keyboard straight away, so Gboard could read the file while it was half-written, or before the new copy landed, and later save its own copy back over it. Rambler then turned itself off within minutes, and the module page kept offering to turn it on. The new file is now written next to the old one, swapped in with a rename, and Gboard is stopped again after that so it starts with the new file. A leftover `flag_override.xml.bak` is removed too, because Android puts a `.bak` back over the file at its next load.
+
 ## v1.8.27
 
 - **`wifi7` is no longer offered on S9180ZHS8GZK4** (SM-S9180; #142). With `wifi7` on, the S24 `wpa_supplicant` connected (`11be`) but the connection barely worked on 2.4 and 5 GHz, with or without a VPN ad blocker: pages stalled, DNS failed, Android showed "no internet". The log showed the driver rejecting the supplicant's private commands (`errno:524`). The module page now shows `wifi7` as not available on that firmware and the apply skips it; `airdrop` is unchanged and doesn't need it.

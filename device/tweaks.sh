@@ -3346,12 +3346,16 @@ RB_LONG="ad_activation_type=2"
 rb_names() { echo $RB_TRUE $RB_FALSE ${RB_LONG%%=*} | tr ' ' '|'; }
 rambler_on() { grep -q 'name="enable_agentic_dictation" value="true"' $GB_OVR 2>/dev/null; }
 rambler_write() {   # $1: new file content's path; keeps an existing file's owner and label, sets them on a new one
-  am force-stop $GB_PKG   # Gboard reads the overrides when it starts; Android restarts the keyboard right away
-  if [ -f $GB_OVR ]; then cat "$1" > $GB_OVR
-  else
-    cp "$1" $GB_OVR; chown $(stat -c %u:%g $GB_PREFS) $GB_OVR; chmod 660 $GB_OVR
-    chcon $(ls -Zd $GB_PREFS | awk '{print $1}') $GB_OVR
-  fi
+  # Swapped in whole with a rename and Gboard stopped after it (#153): Android restarts the keyboard right
+  # away, so writing in place after the stop let a fresh Gboard read the file half-written (cat truncates
+  # first) or still old, and save that copy back over ours later. A leftover .bak would replace the file
+  # at Gboard's next load, as Android's preferences do after an interrupted write.
+  rb_ref=$GB_OVR; [ -f $GB_OVR ] || rb_ref=$GB_PREFS
+  cp "$1" $GB_OVR.s23new; chown $(stat -c %u:%g $rb_ref) $GB_OVR.s23new; chmod 660 $GB_OVR.s23new
+  chcon $(ls -Zd $rb_ref | awk '{print $1}') $GB_OVR.s23new
+  am force-stop $GB_PKG
+  rm -f $GB_OVR.bak; mv -f $GB_OVR.s23new $GB_OVR
+  am force-stop $GB_PKG   # Gboard reads the overrides when it starts
 }
 rambler_apply() {
   # Gboard's storage is locked until the first unlock after a boot; the file from the last apply stays in effect
