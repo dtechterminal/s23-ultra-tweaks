@@ -966,8 +966,9 @@ cam_job() {
   elif bound $LV_LIB; then CAM_OFF="$CAM_OFF lv"; fi
   has tenbit && tenbit_prep
   if has camextras; then hlock_prep
-  elif hlm_present && ! hlm_recover; then :
-  elif ! hlm_caches_clear; then log "camextras: unexpected EIS cache bind; leaving the running camera configuration alone"
+  elif [ -d "$HLM_DIR" ] && hlm_present && ! hlm_recover; then :
+  elif [ -f "$HLM_OPT" ] && (hlm_profile) && ! hlm_caches_clear; then
+    log "camextras: unexpected EIS cache bind; leaving the running camera configuration alone"
   elif bound $HL_LIB || bound $HA_LIB || bound $HL2_LIB || bound $HA2_LIB; then CAM_OFF="$CAM_OFF hl"; fi
   cam_apply   # restarts only the camera driver
   [ "$HLM_READY" = 0 ] || hlm_apply
@@ -2896,12 +2897,14 @@ hlm_status() {
   else echo "requested, not active (see apply log)"; fi
 }
 hlock_prep() {
-  if hlm_present; then
+  if [ -d "$HLM_DIR" ] && hlm_present; then
     if [ -f "$HLM_OPT" ] && hlm_active enhanced; then HLM_READY=1; return 0; fi
     hlm_recover || return 1
   fi
-  hlm_caches_clear ||
-    { log "camextras: unexpected EIS cache bind; leaving the running camera configuration alone"; return 1; }
+  if [ -f "$HLM_OPT" ] && (hlm_profile) && ! hlm_caches_clear; then
+    log "camextras: unexpected EIS cache bind; leaving the running camera configuration alone"
+    return 1
+  fi
   hlock_base_prep || return 1
   if [ -f "$HLM_OPT" ] && hlm_prepare; then HLM_READY=1; fi
   return 0
@@ -5792,6 +5795,8 @@ apply)
   [ "$picks" = "$2" ] || log "choices: cam24fps and slowmo4k120 are part of profps now; applying profps"
   log "applying:$TWEAKS"
   rk_n=$(grep -c '^[0-9.]* applying:' $HIST 2>/dev/null) && echo "$rk_n" > $RST_KEPT   # this apply's own line is accounted for
+  if [ -f "$HLM_OPT" ]; then log "camextras: enhanced margin opt-in file present ($HLM_OPT)"
+  else log "camextras: enhanced margin opt-in file absent ($HLM_OPT)"; fi
   [ -n "$picks" ] || log "nothing picked: what an apply can undo is undone; what's mounted stays until a reboot"
   # A saved pick this version doesn't have (the module went back to an older version): the apply at boot leaves
   # it out and takes it off the saved picks. It used to stop there, at every boot, with none of the others

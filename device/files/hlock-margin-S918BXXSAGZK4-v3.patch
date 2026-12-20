@@ -1,7 +1,20 @@
 # SM-S918B / S918BXXSAGZK4: EISv3 dedicated Horizon Lock margins.
 # SHA-256 upstream node 8c9a592e34e41cb65a80168fc7e2bbfcbc10f969738bc65899310925e2c98d0e
 # SHA-256 output node   cc568760df99e47ce542a455cbe4c774eec55f3f01b6725a4c8188223123aee4
-# Offset and replacement byte in octal. Uses a mode-2-only return hook.
+# AArch64 disassembly below uses hexadecimal file offsets and instruction words.
+# Original at 0x4f3a8: f94016ec  ldr x12, [x23, #0x28]
+# Original at 0x21ee0..0x21efc: eight 00000000 words (padding, udf #0).
+# Patched:
+#   0x4f3a8  17ff4ace  b     0x21ee0
+#   0x21ee0  aa1303e0  mov   x0, x19
+#   0x21ee4  94007473  bl    0x3f0b0  // CheckSuperSteadyMode
+#   0x21ee8  7100081f  cmp   w0, #2
+#   0x21eec  54000061  b.ne  0x21ef8 // keep already-calculated margins
+#   0x21ef0  1e2c1000  fmov  s0, #0.5
+#   0x21ef4  2d0002a0  stp   s0, s0, [x21] // X and Y margins
+#   0x21ef8  f94016ec  ldr   x12, [x23, #0x28] // displaced load
+#   0x21efc  1400b52c  b     0x4f3ac // resume the original epilogue
+# Table rows use a decimal file offset and an octal replacement byte.
 138976 340
 138977 003
 138978 023
