@@ -5795,8 +5795,10 @@ apply)
   [ "$picks" = "$2" ] || log "choices: cam24fps and slowmo4k120 are part of profps now; applying profps"
   log "applying:$TWEAKS"
   rk_n=$(grep -c '^[0-9.]* applying:' $HIST 2>/dev/null) && echo "$rk_n" > $RST_KEPT   # this apply's own line is accounted for
-  if [ -f "$HLM_OPT" ]; then log "camextras: enhanced margin opt-in file present ($HLM_OPT)"
-  else log "camextras: enhanced margin opt-in file absent ($HLM_OPT)"; fi
+  if has camextras; then
+    if [ -f "$HLM_OPT" ]; then log "camextras: enhanced margin opt-in file present ($HLM_OPT)"
+    else log "camextras: enhanced margin opt-in file absent ($HLM_OPT)"; fi
+  fi
   [ -n "$picks" ] || log "nothing picked: what an apply can undo is undone; what's mounted stays until a reboot"
   # A saved pick this version doesn't have (the module went back to an older version): the apply at boot leaves
   # it out and takes it off the saved picks. It used to stop there, at every boot, with none of the others
