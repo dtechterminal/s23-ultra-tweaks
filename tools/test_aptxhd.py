@@ -27,6 +27,9 @@ class AptxHdTests(unittest.TestCase):
             rmodel=SM-S918B build=S918BXXSAGZK4
             ax_profile
             echo "$AX_PATCH $AX_STOCK_HASH $AX_PRIORITY"
+            build=S918BXXUAGZIF
+            ax_profile
+            echo "$AX_PATCH $AX_STOCK_HASH $AX_PRIORITY $AX_CAP"
             rmodel=SM-S918U1 build=S918U1UEU8GZIF
             ax_profile
             echo "$AX_PATCH $AX_STOCK_HASH $AX_PRIORITY"
@@ -35,9 +38,18 @@ class AptxHdTests(unittest.TestCase):
         """)
         self.assertEqual(result.splitlines(), [
             "libbluetooth_jni-aptxhd-S918BXXSAGZK4.patch c4064afd6508ad8e73b966e4f5c380b2 4001",
+            "libbluetooth_jni-aptxhd-S918BXXUAGZIF.patch "
+            "2d68e5b0baeed136073836d0f241957fa10280f73990319090ec6e33d841af2c 4001 sbc-aptx-ssc-hifi-aptx_hd",
             "libbluetooth_jni-aptxhd-S918U1UEU8GZIF.patch "
             "2d68e5b0baeed136073836d0f241957fa10280f73990319090ec6e33d841af2c 4001",
         ])
+
+    def test_b_gzif_patch_equals_u1_gzif_patch(self):
+        files = ROOT / "device/files"
+        def body(name):
+            return [l for l in (files / name).read_text().splitlines() if l and not l.startswith("#")]
+        self.assertEqual(body("libbluetooth_jni-aptxhd-S918BXXUAGZIF.patch"),
+                         body("libbluetooth_jni-aptxhd-S918U1UEU8GZIF.patch"))
 
     @unittest.skipUnless(os.getenv("S23T_APTXHD_U1_STOCK"), "local stock ELF not supplied")
     def test_patch_matches_the_u1_elf_tested_with_bti031(self):
