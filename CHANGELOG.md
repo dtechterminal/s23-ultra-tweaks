@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.37
+
+- **aptX HD on the SM-S918B on `S918BXXUAGZIF`** (#200): the page said "Not available: no aptX HD patch for this model and firmware". This firmware's stock `libbluetooth_jni.so` is byte for byte the S918U1UEU8GZIF one (same SHA-256), so it now gets that two-byte patch, with the S918B profile's settings (aptX HD priority `4001` and `aptx_hd` added to the offload list, for the boot only).
+
 ## v1.8.36
 
 - **aptX HD on the SM-S918B (`S918BXXSAGZK4`) didn't show up in the codec list** (#196). The page said aptX HD was on, but Developer options only offered SBC, AAC and aptX. That's because Samsung's stock aptX HD priority on this firmware is `-1` (disabled), and the B profile kept it. It now sets priority `4001` for the boot, like the U1 profile. It also checks that Bluetooth really loaded the patched library, and turns aptX HD back off if it didn't, so "on" no longer shows while Bluetooth runs the stock library.
