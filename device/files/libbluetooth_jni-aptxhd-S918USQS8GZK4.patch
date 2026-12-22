@@ -1,0 +1,6 @@
+# SM-S918U / S918USQS8GZK4: the stock library is byte-identical to S918BXXSAGZK4's (same md5, #199),
+# so this is the same patch: cmp w8,#3 -> cmp w8,#7 in isSupportedCodecSs() lets aptX HD through.
+# Stock /apex/com.android.bt/lib64/libbluetooth_jni.so md5
+# c4064afd6508ad8e73b966e4f5c380b2 -> patched md5 2b22dd2a14c88c2c97fc9784eb54dccc
+# Format: <zero-based file offset> <new byte in octal>
+9804017 035
