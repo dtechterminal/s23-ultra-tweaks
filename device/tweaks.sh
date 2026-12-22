@@ -2305,7 +2305,9 @@ AX_BB=/data/adb/ksu/bin/busybox
 AX_RUNTIME=/dev/s23tweaks_aptxhd_runtime
 # model firmware hash-algorithm stock-hash patched-hash priority (- keeps stock) offload-list (b or u1)
 # S918B's stock aptX HD priority is -1 (disabled): Bluetooth leaves the codec out of its own list (#196).
+# S918USQS8GZK4's stock library is the same file as S918BXXSAGZK4's, with the same offload list (#199).
 AX_PROFILES='SM-S918B S918BXXSAGZK4 md5 c4064afd6508ad8e73b966e4f5c380b2 2b22dd2a14c88c2c97fc9784eb54dccc 4001 b
+SM-S918U S918USQS8GZK4 md5 c4064afd6508ad8e73b966e4f5c380b2 2b22dd2a14c88c2c97fc9784eb54dccc 4001 b
 SM-S918U1 S918U1UEU8GZIF sha256 2d68e5b0baeed136073836d0f241957fa10280f73990319090ec6e33d841af2c 8a8adb9e60e2506b4a7a5c88a9d1d5d899625ecdaa352b2133bf4d1320a1b943 4001 u1'
 ax_profile() {
   while read -r ax_model ax_build AX_ALGO AX_STOCK_HASH AX_PATCHED_HASH AX_PRIORITY ax_list; do

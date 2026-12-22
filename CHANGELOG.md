@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.38
+
+- **aptX HD on the SM-S918U on `S918USQS8GZK4`** (#199): the page said "Not available: no aptX HD patch for this model and firmware". This firmware's stock `libbluetooth_jni.so` is byte for byte the S918BXXSAGZK4 one (same MD5), and Samsung's offload list is the same (`sbc-aptx-ssc-hifi`), so it now gets that one-byte patch with the S918B profile's settings (aptX HD priority `4001` and `aptx_hd` added to the offload list, for the boot only). Not tested on a phone yet.
+
 ## v1.8.37
 
 - **hideksu, chargewatts and the Wi-Fi 7 icon on S918USQS8GZK4** (SM-S918U, T-Mobile November build, #199). This is the first build for the SM-S918U on GZK4. CI fetches that firmware's `services.jar`, `SystemUI.apk` and `AODService_v80.apk` from Samsung and builds both payloads (`payloads/hideksu-S918U-GZK4.sh`, `payloads/chargewatts-S918U-GZK4.sh`). The rows are added to `PAYLOADS`, `HIDEKSU_JARS`, `CW_ROWS`, `HKS_MD5` and `CW_MD5`. The reporter's test build stayed up, the three tweaks applied, the watts showed in the notification, on the lock screen and on AOD, and Hide root passed their checks. Not tested on our phone.
