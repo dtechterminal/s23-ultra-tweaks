@@ -317,6 +317,14 @@ What it does and doesn't do, measured on the phone (gyroscope against the record
 - **Trails quick moves.** The correction is smoothed, so fast twists show briefly before the picture settles.
 - **Ultrawide only.** Super steady normally records with the ultrawide (0.6×). If it switches to the main 1× camera, the margin is too small for levelling to show.
 
+### Optional larger levelling margins
+
+On **SM-S918B / S918BXXSAGZK4 (Android 17)** with KernelSU BusyBox, create the empty file `/data/adb/s23tweaks/hlock-extra-margin` as root and apply with `camextras` selected. Remove the file and apply again to restore ordinary Horizon Lock margins. The apply log and status report whether the enhanced pair is active. On an unlisted model or firmware, or if any of the four upstream-patched EIS hashes differs, `camextras` keeps its ordinary behavior.
+
+The optional patch sets the returned X/Y margin parameters to `0.5` only in dedicated Horizontal Lock and keeps the existing levelling angle cap. The reference margin-only copies were smoke-tested with Samsung Camera 17.0.00.43 at 1920×1080, nominal 30 and 60 fps. The integrated camera workflow passed an on-phone enable, reapply and disable check. After removal of the temporary binds, the upstream EIS files verified again. Exact crop and field of view, smoothness across repeated recordings, and matched comparisons of normal Video and normal Super Steady remain unverified.
+
+Only verified copies are selected as a pair. If the provider or verified binds fail to come up, the module tries to restore the ordinary node copies. If recovery cannot verify ownership or the restored mounts, it reports that a reboot is needed. To return to ordinary margins after reboot with auto-apply enabled, remove the opt-in file before rebooting or disable automatic apply.
+
 ## 🎨 Display, Log video and Vulkan
 
 - **Always On Display**: *Lock screen and AOD → Always On Display* gets *Show Lock screen wallpaper*. *Erase background* only works with a photo wallpaper whose subject was cut out by the wallpaper editor (a "layered" wallpaper), not with the AI weather wallpaper.

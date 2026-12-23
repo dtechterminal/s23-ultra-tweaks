@@ -963,13 +963,17 @@ gms_job() {
 # cam_job: the camera driver's files, each made ready, then one restart of the camera driver for all three
 # (cam_apply), and the camera app's settings after it
 cam_job() {
-  CAM_ON=""; CAM_OFF=""
+  CAM_ON=""; CAM_OFF=""; HLM_READY=0
   if has logvideo; then logviull_prep
   elif bound $LV_LIB; then CAM_OFF="$CAM_OFF lv"; fi
   has tenbit && tenbit_prep
   if has camextras; then hlock_prep
+  elif [ -d "$HLM_DIR" ] && hlm_present && ! hlm_recover; then :
+  elif [ -f "$HLM_OPT" ] && (hlm_profile) && ! hlm_caches_clear; then
+    log "camextras: unexpected EIS cache bind; leaving the running camera configuration alone"
   elif bound $HL_LIB || bound $HA_LIB || bound $HL2_LIB || bound $HA2_LIB; then CAM_OFF="$CAM_OFF hl"; fi
   cam_apply   # restarts only the camera driver
+  [ "$HLM_READY" = 0 ] || hlm_apply
   has camextras && directorsview_pref
   if has wideflash; then wideflash_pref
   elif [ -f $WF_UNDO ]; then wideflash_unpref && log "wideflash: not picked; the camera's wide-lens flash setting is back as it was"; fi
@@ -2677,7 +2681,7 @@ hl_ours() {
     else ! bound $t && [ "$(cat $V/$n.src 2>/dev/null)" = "$(md5 $t)" ] || return 1; fi
   done
 }
-hlock_prep() {   # gets the patched copies ready; cam_apply binds and checks them
+hlock_base_prep() {   # gets the ordinary levelling copies ready
   [ -f $V/hlock.so ] && hl_ours && { log "camextras: horizontal lock levelling already on"; return 0; }
   for e in $HL_SET; do t=${e%%:*}; n=${e#*:}; n=${n%%:*}
     bound $t || continue
@@ -2700,6 +2704,213 @@ hlock_prep() {   # gets the patched copies ready; cam_apply binds and checks the
   for e in $HL_SET; do n=${e#*:}; c=$V/${n%%:*}.so
     [ -f $c ] && { chown 0:0 $c; chmod 644 $c; chcon u:object_r:vendor_file:s0 $c; }; done
   CAM_ON="$CAM_ON hl"
+}
+
+# Optional second pass over the four effective upstream Horizon Lock copies.
+# model firmware hash-algorithm v2-node v2-algorithm v2-result v3-node v3-algorithm v3-result
+HLM_PROFILES='SM-S918B S918BXXSAGZK4 sha256 e36e9f2c7bbd1052b6a2ff92e08bbdd9e80f2a9b519cc1e08ccdff3a09132d80 2c0f7f326374de83ea603b67cd26e0fb225539ac8daf40c16285303c9b7968be 6a64ffe4dc3737f014fc6c097b62c95d9f7171f57119a794ffa743bb6627bedf 8c9a592e34e41cb65a80168fc7e2bbfcbc10f969738bc65899310925e2c98d0e 51917d4f9e8b97161aa50362c7295bb77282bef67f3ba7c349db60a86cf09a49 cc568760df99e47ce542a455cbe4c774eec55f3f01b6725a4c8188223123aee4'
+HLM_OPT=$V/hlock-extra-margin
+HLM_DIR=$V/hlock-margin
+HLM_BB=/data/adb/ksu/bin/busybox
+HLM_READY=0
+
+hlm_profile() {
+  local hm_model hm_build
+  while read -r hm_model hm_build HLM_ALGO HLM_N2 HLM_A2 HLM_O2 HLM_N3 HLM_A3 HLM_O3; do
+    [ "$hm_model:$hm_build" = "${rmodel:-$(getprop ro.product.model)}:${PDA:-$(getprop ro.build.PDA)}" ] || continue
+    [ "$HLM_ALGO" = sha256 ] || return 1
+    HLM_PATCH=hlock-margin-$hm_build
+    return 0
+  done <<HLM_EOF
+$HLM_PROFILES
+HLM_EOF
+  return 1
+}
+hlm_hash() (
+  hm_digest=$(sha256sum "$1" 2>/dev/null) && printf '%s\n' "${hm_digest%% *}"
+)
+hlm_inputs() {
+  [ "$(hlm_hash "$V/hl2node.so")" = "$HLM_N2" ] &&
+    [ "$(hlm_hash "$V/hl2algo.so")" = "$HLM_A2" ] &&
+    [ "$(hlm_hash "$V/hlock.so")" = "$HLM_N3" ] &&
+    [ "$(hlm_hash "$V/hlalgo.so")" = "$HLM_A3" ]
+}
+hlm_outputs() {
+  [ "$(hlm_hash "$1/hl2node.so")" = "$HLM_O2" ] &&
+    [ "$(hlm_hash "$1/hlock.so")" = "$HLM_O3" ]
+}
+hlm_patch_copy() (
+  [ "$(hlm_hash "$1")" = "$4" ] && cp "$1" "$2" || exit 1
+  hm_size=$(stat -c %s "$2") || exit 1
+  while read -r hm_offset hm_byte; do
+    case "$hm_offset" in ''|\#*) continue ;; *[!0-9]*) exit 1 ;; esac
+    case "$hm_byte" in [0-3][0-7][0-7]) ;; *) exit 1 ;; esac
+    [ "$hm_offset" -lt "$hm_size" ] || exit 1
+    printf '%b' "\\0$hm_byte" | dd of="$2" bs=1 seek="$hm_offset" conv=notrunc 2>/dev/null || exit 1
+  done < "$3"
+  [ "$(hlm_hash "$2")" = "$5" ]
+)
+hlm_same_file() (
+  hm_inode=$(stat -L -c '%d:%i' "$1" 2>/dev/null) &&
+    [ "$hm_inode" = "$(stat -L -c '%d:%i' "$2" 2>/dev/null)" ]
+)
+hlm_owned() {
+  awk -v dst="$1" '$5 == dst { n++ } END { exit !(n == 1) }' /proc/self/mountinfo &&
+    hlm_same_file "$1" "$2"
+}
+hlm_readonly() {
+  awk -v dst="$1" '$5 == dst { n++; ro = ("," $6 ",") ~ /,ro,/ }
+    END { exit !(n == 1 && ro) }' "$2"
+}
+hlm_present() {
+  [ -d "$HLM_DIR" ] &&
+    { hlm_same_file "$HL2_LIB" "$HLM_DIR/hl2node.so" || hlm_same_file "$HL_LIB" "$HLM_DIR/hlock.so" ||
+      hlm_same_file "$V/hl2node.so" "$HLM_DIR/hl2node.so" || hlm_same_file "$V/hlock.so" "$HLM_DIR/hlock.so"; }
+}
+hlm_caches_clear() (
+  for hm_file in "$V/hl2node.so" "$V/hlock.so" "$V/hl2algo.so" "$V/hlalgo.so" \
+      "$HLM_DIR/hl2node.so" "$HLM_DIR/hlock.so"; do
+    ! bound "$hm_file" || exit 1
+  done
+)
+hlm_prepare() (
+  hlm_profile || { log "camextras: no enhanced margin profile for this model and firmware"; exit 1; }
+  [ -x "$HLM_BB" ] || { log "camextras: enhanced margins need KernelSU BusyBox"; exit 1; }
+  hlm_caches_clear && hlm_inputs ||
+    { log "camextras: enhanced margins skipped; upstream EIS copies did not verify"; exit 1; }
+  mkdir -p "$HLM_DIR" || exit 1
+  if ! hlm_outputs "$HLM_DIR"; then
+    hm_tmp=$(mktemp -d "$HLM_DIR/.new.XXXXXX") || exit 1
+    trap 'rm -f "$hm_tmp/hl2node.so" "$hm_tmp/hlock.so"; rmdir "$hm_tmp"' EXIT
+    hlm_patch_copy "$V/hl2node.so" "$hm_tmp/hl2node.so" "$D/files/$HLM_PATCH-v2.patch" "$HLM_N2" "$HLM_O2" &&
+      hlm_patch_copy "$V/hlock.so" "$hm_tmp/hlock.so" "$D/files/$HLM_PATCH-v3.patch" "$HLM_N3" "$HLM_O3" &&
+      hlm_outputs "$hm_tmp" &&
+      mv -f "$hm_tmp/hl2node.so" "$HLM_DIR/hl2node.so" &&
+      mv -f "$hm_tmp/hlock.so" "$HLM_DIR/hlock.so" ||
+      { log "camextras: enhanced margins could not be prepared; using ordinary levelling"; exit 1; }
+  fi
+  for hm_file in "$HLM_DIR/hl2node.so" "$HLM_DIR/hlock.so"; do
+    chown 0:0 "$hm_file" &&
+      set_meta "$hm_file" 644 u:object_r:vendor_file:s0 &&
+      [ "$(stat -c %a "$hm_file")" = 644 ] ||
+      { log "camextras: could not set metadata for enhanced margin copies"; exit 1; }
+  done
+  hlm_outputs "$HLM_DIR"
+)
+
+# Preflight both nodes and any propagated cache aliases before removing a mount.
+hlm_swap_ok() (
+  for hm_node in "$HL2_LIB:hl2node.so" "$HL_LIB:hlock.so"; do
+    hm_target=${hm_node%%:*}; hm_name=${hm_node#*:}
+    if bound "$V/$hm_name"; then
+      hlm_owned "$V/$hm_name" "$HLM_DIR/$hm_name" || exit 1
+    fi
+    if bound "$hm_target"; then
+      if ! hlm_owned "$hm_target" "$HLM_DIR/$hm_name"; then
+        ! bound "$V/$hm_name" && hlm_owned "$hm_target" "$V/$hm_name" || exit 1
+      fi
+    fi
+  done
+  for hm_file in "$V/hl2algo.so" "$V/hlalgo.so" "$HLM_DIR/hl2node.so" "$HLM_DIR/hlock.so"; do
+    ! bound "$hm_file" || exit 1
+  done
+  hlm_owned "$HA2_LIB" "$V/hl2algo.so" && hlm_owned "$HA_LIB" "$V/hlalgo.so"
+)
+hlm_swap() (
+  # tb_restart also runs its callback when the stop times out. Do not change live mounts then.
+  hm_ns=$(readlink /proc/self/ns/mnt) && [ -n "$hm_ns" ] &&
+    [ "$hm_ns" = "$(readlink /proc/1/ns/mnt)" ] || exit 1
+  [ "$(getprop "init.svc.$TB_SVC")" = stopped ] && [ -z "$(tb_pid)" ] && hlm_swap_ok || exit 1
+  for hm_name in hl2node.so hlock.so; do
+    if bound "$V/$hm_name"; then
+      hlm_owned "$V/$hm_name" "$HLM_DIR/$hm_name" && umount "$V/$hm_name" || exit 1
+    fi
+  done
+  hlm_caches_clear && hlm_inputs || exit 1
+  hm_dir=$V
+  if [ "$1" = enhanced ]; then
+    hlm_outputs "$HLM_DIR" || exit 1
+    hm_dir=$HLM_DIR
+  fi
+  for hm_node in "$HL2_LIB:hl2node.so" "$HL_LIB:hlock.so"; do
+    hm_target=${hm_node%%:*}; hm_name=${hm_node#*:}
+    if bound "$hm_target"; then
+      { hlm_owned "$hm_target" "$V/$hm_name" || hlm_owned "$hm_target" "$HLM_DIR/$hm_name"; } &&
+        umount "$hm_target" && ! bound "$hm_target" || exit 1
+    fi
+    if [ "$1" = enhanced ]; then
+      "$HLM_BB" mount -i -o bind "$hm_dir/$hm_name" "$hm_target" &&
+        "$HLM_BB" mount -i -o remount,bind,ro "$hm_dir/$hm_name" "$hm_target" || exit 1
+    else
+      mount -o bind,ro "$hm_dir/$hm_name" "$hm_target" || exit 1
+    fi
+  done
+)
+hlm_active() (
+  hlm_profile && hlm_caches_clear && hlm_inputs || exit 1
+  hm_dir=$V
+  if [ "$1" = enhanced ]; then
+    hlm_outputs "$HLM_DIR" || exit 1
+    hm_dir=$HLM_DIR
+  fi
+  hm_pid=$(tb_pid) && [ "$(getprop "init.svc.$TB_SVC")" = running ] || exit 1
+  for hm_e in "$HL2_LIB:$hm_dir/hl2node.so" "$HL_LIB:$hm_dir/hlock.so" \
+      "$HA2_LIB:$V/hl2algo.so" "$HA_LIB:$V/hlalgo.so"; do
+    hm_target=${hm_e%%:*}; hm_copy=${hm_e#*:}
+    hlm_owned "$hm_target" "$hm_copy" &&
+      hlm_same_file "/proc/$hm_pid/root$hm_target" "$hm_copy" || exit 1
+    if [ "$1" = enhanced ] && [ "${hm_copy%/*}" = "$HLM_DIR" ]; then
+      hlm_readonly "$hm_target" /proc/self/mountinfo &&
+        hlm_readonly "$hm_target" "/proc/$hm_pid/mountinfo" || exit 1
+    fi
+  done
+  [ "$hm_pid" = "$(tb_pid)" ] && [ "$(getprop "init.svc.$TB_SVC")" = running ]
+)
+hlm_recover() {
+  if hlm_profile && hlm_swap_ok && tb_restart hlm_swap base && hlm_active base; then
+    log "camextras: ordinary Horizon Lock margins restored"
+    return 0
+  fi
+  log "camextras: margin rollback did not verify; reboot to clear the runtime binds"
+  return 1
+}
+hlm_apply() {
+  if [ ! -f "$HLM_OPT" ]; then
+    if hlm_present; then hlm_recover; fi
+    return
+  fi
+  if hlm_active enhanced; then return 0; fi
+  if ! hlm_active base || ! hlm_profile; then
+    log "camextras: enhanced margins skipped; ordinary levelling is not verified"
+    if hlm_present; then hlm_recover; fi
+    return
+  fi
+  if tb_restart hlm_swap enhanced && hlm_active enhanced; then
+    log "camextras: enhanced Horizon Lock margins on"
+    return 0
+  fi
+  log "camextras: enhanced margins did not activate"
+  hlm_active base || hlm_recover
+}
+hlm_status() {
+  if hlm_present; then
+    if hlm_active enhanced; then echo on; else echo "unverified (reapply or reboot)"; fi
+  elif [ ! -f "$HLM_OPT" ]; then echo off
+  elif ! (hlm_profile); then echo "unavailable on this model or firmware"
+  else echo "requested, not active (see apply log)"; fi
+}
+hlock_prep() {
+  if [ -d "$HLM_DIR" ] && hlm_present; then
+    if [ -f "$HLM_OPT" ] && hlm_active enhanced; then HLM_READY=1; return 0; fi
+    hlm_recover || return 1
+  fi
+  if [ -f "$HLM_OPT" ] && (hlm_profile) && ! hlm_caches_clear; then
+    log "camextras: unexpected EIS cache bind; leaving the running camera configuration alone"
+    return 1
+  fi
+  hlock_base_prep || return 1
+  if [ -f "$HLM_OPT" ] && hlm_prepare; then HLM_READY=1; fi
+  return 0
 }
 hl_desc() {
   echo "recording up to $(bound $HA_LIB && echo 30 || echo 8) degrees, preview $(bound $HL2_LIB && { bound $HA2_LIB && echo "up to 30" || echo "up to 8"; } || echo "not levelled")"
@@ -5590,6 +5801,10 @@ apply)
   [ "$picks" = "$2" ] || log "choices: cam24fps and slowmo4k120 are part of profps now; applying profps"
   log "applying:$TWEAKS"
   rk_n=$(grep -c '^[0-9.]* applying:' $HIST 2>/dev/null) && echo "$rk_n" > $RST_KEPT   # this apply's own line is accounted for
+  if has camextras; then
+    if [ -f "$HLM_OPT" ]; then log "camextras: enhanced margin opt-in file present ($HLM_OPT)"
+    else log "camextras: enhanced margin opt-in file absent ($HLM_OPT)"; fi
+  fi
   [ -n "$picks" ] || log "nothing picked: what an apply can undo is undone; what's mounted stays until a reboot"
   # A saved pick this version doesn't have (the module went back to an older version): the apply at boot leaves
   # it out and takes it off the saved picks. It used to stop there, at every boot, with none of the others
@@ -6130,6 +6345,7 @@ status)
   echo "display:  $(bound $FF && grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_AOD_FULLSCREEN>1<' $FF && echo on || echo off), AOD brightness curve $(aodb_on && echo on || { [ -f $AODB ] && echo "added, waiting for a framework restart" || echo off; })"
   echo "logvideo: $(is_on logvideo && echo on || echo off), Gallery LUTs $(bound $LV && echo on || echo off), low-light Log fix $(bound $LV_LIB && echo on || echo off)"
   echo "camextras: horizon lock $(is_on camextras && echo on || echo off), levelling $(bound $HL_LIB && echo "on ($(hl_desc))" || echo off), Director's view $(grep -q '<string name="directors_view_mode">1</string>' $CAM_PREFS 2>/dev/null && echo shown || echo hidden)"
+  echo "camextras enhanced margins: $(hlm_status)"
   echo "autoframe: $(grep -o '<SEC_FLOATING_FEATURE_CAMERA_CONFIG_AUTOFRAMING>[^<]*' $FF | cut -d'>' -f2 | grep . || echo stock)"
   echo "bargein:  $(grep -q '<SEC_FLOATING_FEATURE_BIXBY_CONFIG_BARGEIN_PARAM_MODE>2<' $FF && echo on || echo off)"
   echo "wearretry: $(wr_live && echo "on (OFF retry strategy honoured)" || echo off)"
