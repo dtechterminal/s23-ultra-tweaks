@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.38
+
+- **The apply at boot could turn off a dozen tweaks when Android was restarting at that moment** (#208). If the framework restarted just as the boot apply began (seen on S918BXXSAGZK4: a new `system_server` came up 2 seconds into the apply), every package-manager and `settings` call failed. The apply took that to mean the apps weren't there and skipped `airdrop`, `wifi7`, `hideksu`, `usbncm`, `weather`, the Android Auto tweaks, `rambler`, `nronly` and others. It also undid what it could, saying "Play services 26.11 or newer" or "isn't installed", until the next manual apply. Now, when the package list doesn't come, the apply first waits up to 2 minutes for the package manager to answer and then checks. Untested on a phone.
+
 ## v1.8.37
 
 - **hideksu, chargewatts and the Wi-Fi 7 icon on S918USQS8GZK4** (SM-S918U, T-Mobile November build, #199). This is the first build for the SM-S918U on GZK4. CI fetches that firmware's `services.jar`, `SystemUI.apk` and `AODService_v80.apk` from Samsung and builds both payloads (`payloads/hideksu-S918U-GZK4.sh`, `payloads/chargewatts-S918U-GZK4.sh`). The rows are added to `PAYLOADS`, `HIDEKSU_JARS`, `CW_ROWS`, `HKS_MD5` and `CW_MD5`. The reporter's test build stayed up, the three tweaks applied, the watts showed in the notification, on the lock screen and on AOD, and Hide root passed their checks. Not tested on our phone.

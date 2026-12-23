@@ -5604,6 +5604,16 @@ apply)
   echo "$picks" > $V/choices; sync
   has wifi7 && ! has airdrop && fail "wifi7 needs airdrop (the S24 Wi-Fi driver)"
   pkgs_take   # one package list for phone_facts, why_not and payload_fetch (see pkgs_take); dropped before the first step
+  # #208: an apply that starts while the framework is restarting (a soft reboot, or a restart by something else
+  # right after a boot) gets no package list, and every pm, dumpsys and settings call fails with it: each app looked
+  # uninstalled, Play services' version empty, and those picks were skipped and undone. Wait for the package manager
+  # to answer again first (up to 2 minutes, as restart_framework does), then take the list afresh.
+  if [ -z "$PKGS" ] && ! pm path android >/dev/null 2>&1; then
+    log "waiting for the package manager to answer (the Android framework is starting or restarting)"
+    n=480; until pm path android >/dev/null 2>&1; do n=$((n-1)); [ $n = 0 ] && break; sleep 0.25; done
+    sleep 2; pkgs_take
+    if [ -n "$PKGS" ]; then log "package manager answers again"; else log "the package manager still doesn't answer; some picks may be skipped (apply again)"; fi
+  fi
   phone_facts; real_ident; keep=""
   # aa60 is on by default (the installer adds it to the saved picks). An apply someone started without it, on a phone
   # that can take it, turns it off for good: the installer leaves it out from then on, until an apply picks it again.
