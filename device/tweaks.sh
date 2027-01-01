@@ -5324,7 +5324,7 @@ gms_code() {
 }
 # why_not TWEAK: print why it can't run on this phone (nothing if it can). Needs phone_facts.
 why_not() {
-  case "$model" in SM-S918*|SC-52D) ;; *) echo "this is for the Galaxy S23 Ultra (SM-S918*), not $model"; return ;; esac
+  case "$model" in SM-S918*|SC-52D|SCG20) ;; *) echo "this is for the Galaxy S23 Ultra (SM-S918*), not $model"; return ;; esac
   case $1 in
     airdrop|wifi7)
       if ! kernel_supported; then

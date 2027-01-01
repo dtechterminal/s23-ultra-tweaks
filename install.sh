@@ -83,7 +83,7 @@ model=$(sh_ getprop ro.product.model); build=$(sh_ getprop ro.build.PDA); csc=$(
 kernel=$(sh_ uname -r); android=$(sh_ getprop ro.build.version.release)
 [ -n "$model" ] || die "the phone didn't answer. Unlock it, check the USB debugging prompt, and run this again."
 say "Phone: $model, firmware $build ($csc), Android $android"
-case "$model" in SM-S918*|SC-52D) ;; *) die "this is for the Galaxy S23 Ultra (SM-S918*), not $model" ;; esac
+case "$model" in SM-S918*|SC-52D|SCG20) ;; *) die "this is for the Galaxy S23 Ultra (SM-S918*), not $model" ;; esac
 
 # ---- root ----
 root_ok() { [ "$(sh_ 'su -c id -u' 2>/dev/null)" = 0 ]; }

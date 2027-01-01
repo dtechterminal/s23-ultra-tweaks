@@ -14,7 +14,7 @@ kern=$(uname -r)
 
 ui_print "- Phone: $model, firmware $build ($csc), Android $android"
 case "$model" in
-  SM-S918*|SC-52D) ;;   # SC-52D: the Docomo S23 Ultra (#127)
+  SM-S918*|SC-52D|SCG20) ;;   # SC-52D: the Docomo S23 Ultra (#127); SCG20: the au S23 Ultra (#219)
   *) abort "! This module is for the Galaxy S23 Ultra (SM-S918*), not $model" ;;
 esac
 
