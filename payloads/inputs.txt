@@ -46,9 +46,9 @@ SC52D/services.jar        SC52D  system:system/framework/services.jar           
 S918U-GZK4/services.jar   S918U-GZK4 system:system/framework/services.jar                        b97dc4cd4fb87d241f6ff658744b342b6a4dbd7726abd13573a1530fece86fb9
 S918U-GZK4/SystemUI.apk   S918U-GZK4 system_ext:priv-app/SystemUI/SystemUI.apk                   f776be9077ab247c709d11f9d79c6f2a1d54a11383a43b1cb5cd4fb7ceda0618
 S918U-GZK4/AODService_v80.apk S918U-GZK4 system:system/priv-app/AODService_v80/AODService_v80.apk d4f5074a952fb7d569e7fa4432d01c59552246ac51720c8ea03e550af2d21216
-SCG20/services.jar        SCG20  system:system/framework/services.jar                            -
-SCG20/SystemUI.apk        SCG20  system_ext:priv-app/SystemUI/SystemUI.apk                       -
-SCG20/AODService_v80.apk  SCG20  system:system/priv-app/AODService_v80/AODService_v80.apk        -
+SCG20/services.jar        SCG20  system:system/framework/services.jar                            54d8674fe73ff8cb50bd15b10600793edda6b4f84b16788ce1e7c28401f205eb
+SCG20/SystemUI.apk        SCG20  system_ext:priv-app/SystemUI/SystemUI.apk                       bd85bdcbbc836c398708cb5fed25d559694222b57ffe8d04e92f6eaa23798c57
+SCG20/AODService_v80.apk  SCG20  system:system/priv-app/AODService_v80/AODService_v80.apk        09c224419fc5a3ba6aa856c3ffc6922c0dd1b4b9189444b6e2b9a37d9007a5b2
 # camerahdr
 S918W-BWKA/libhigh_dynamic_range.arcsoft.so                S918W-BWKA system:system/lib64/libhigh_dynamic_range.arcsoft.so                          2996bbdc81e056a00e1112146ee297b827a2ab6e7660137e143afd514ce8f693
 S918W-BWKA/liblow_light_hdr.arcsoft.so                     S918W-BWKA system:system/lib64/liblow_light_hdr.arcsoft.so                               ee0590d50715809313ed0bd8dee2502b2400b29e32b9d65a82ff6d518fd79827
