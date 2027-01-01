@@ -2,7 +2,7 @@
 
 ## v1.8.40
 
-- **Galaxy S23 Ultra au (SCG20)** (#219). The installer, the module and the module page now accept the model `SCG20`, so the phone no longer needs its model spoofed. This is the first build for the SCG20. Tweaks that don't depend on the firmware are offered as on other models. Firmware-specific ones (`airdrop`, `wifi7`, `hideksu`, `chargewatts`, `colortone`) aren't offered on SCG20KDU1FZIF yet. Not tested on our phone.
+- **Galaxy S23 Ultra au (SCG20)** (#219). The installer, the module and the module page now accept the model `SCG20`, so the phone no longer needs its model spoofed. This is the first build for the SCG20. Tweaks that don't depend on the firmware are offered as on other models. Firmware-specific ones (`airdrop`, `wifi7`, `hideksu`, `chargewatts`, `colortone`) aren't offered on SCG20KDU1FZIF yet. The reporter's test build (SCG20KDU1FZIF, KDI) installed, the phone stayed up, and Log video and the lock screen weather effect worked. Not tested on our phone.
 
 ## v1.8.39
 
