@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.41
+
+- **hideksu, chargewatts and the Wi-Fi 7 icon on SCG20KDU1FZIF** (Galaxy S23 Ultra au, KDI, #219). This is the first build of these tweaks for the SCG20. CI fetches that firmware's `services.jar`, `SystemUI.apk` and `AODService_v80.apk` from Samsung. Their MD5s match the reporter's phone. CI builds both payloads (`payloads/hideksu-SCG20.sh`, `payloads/chargewatts-SCG20.sh`). The rows are added to `PAYLOADS`, `HIDEKSU_JARS`, `CW_ROWS`, `HKS_MD5` and `CW_MD5`. Not tested on a phone yet.
+
 ## v1.8.40
 
 - **Galaxy S23 Ultra au (SCG20)** (#219). The installer, the module and the module page now accept the model `SCG20`, so the phone no longer needs its model spoofed. This is the first build for the SCG20. Tweaks that don't depend on the firmware are offered as on other models. Firmware-specific ones (`airdrop`, `wifi7`, `hideksu`, `chargewatts`, `colortone`) aren't offered on SCG20KDU1FZIF yet. The reporter's test build (SCG20KDU1FZIF, KDI) installed, the phone stayed up, and Log video and the lock screen weather effect worked. Not tested on our phone.
