@@ -4995,7 +4995,12 @@ hidemnt_stop() {
   rm -f $V/hidemnt.pid
 }
 hidemnt_list() {
-  pm list packages -s -u 2>/dev/null | sed -n 's/^package://p' > $HIDESYS.tmp && mv $HIDESYS.tmp $HIDESYS
+  pm list packages -s -u 2>/dev/null | sed -n 's/^package://p' > $HIDESYS.tmp
+  # Mosey is a system app the module adds itself (airdrop), and the package manager only sees it after the framework
+  # restart, later than this list: without it hidemnt took Mosey's mounts away, Mosey found an empty MoseyApp.apk
+  # (null Resources at start) and Quick Share said its extension keeps stopping (#219).
+  has airdrop && ! grep -qx com.google.android.mosey $HIDESYS.tmp && echo com.google.android.mosey >> $HIDESYS.tmp
+  mv $HIDESYS.tmp $HIDESYS
   HM_LISTED=1
 }
 hidemnt_start() {

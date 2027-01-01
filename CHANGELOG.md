@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.42
+
+- **Fix: Quick Share's extension kept stopping with both `hideksu` and `airdrop` on** (#219). hideksu's mount-hiding daemon keeps the module's mounts for system apps, and takes the list of them before the apply's framework restart. Mosey, the system app that `airdrop` adds, only appears to the package manager after that restart, so it was missing from the list: the daemon hid the module's mounts from Mosey, Mosey found an empty `MoseyApp.apk`, started with no resources (`NullPointerException` in `handleBindApplication`) and crashed each time Quick Share opened it. The list now includes Mosey whenever `airdrop` is picked. Not tested on our phone.
+
 ## v1.8.41
 
 - **hideksu, chargewatts and the Wi-Fi 7 icon on SCG20KDU1FZIF** (Galaxy S23 Ultra au, KDI, #219). This is the first build of these tweaks for the SCG20. CI fetches that firmware's `services.jar`, `SystemUI.apk` and `AODService_v80.apk` from Samsung. Their MD5s match the reporter's phone. CI builds both payloads (`payloads/hideksu-SCG20.sh`, `payloads/chargewatts-SCG20.sh`). The rows are added to `PAYLOADS`, `HIDEKSU_JARS`, `CW_ROWS`, `HKS_MD5` and `CW_MD5`. The reporter's test build (SCG20KDU1FZIF, KDI) applied, Android and the status bar stayed up, the patched `services.jar` was bound, and the watts showed in the charging notification and on the lock screen. Their Always On Display is the Galaxy Store's 8.9.68.10, which no payload patches yet, so the AOD line was left stock and the log said so. The Wi-Fi 7 icon is unconfirmed. Not tested on our phone.
