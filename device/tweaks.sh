@@ -5242,9 +5242,16 @@ ril_settle() {
   done
   RIL_OLD=""
 }
+# The apps the tweaks swap (their APK folder names). Any framework restart while one is bound (system_server's
+# watchdog, a soft reboot) caches the swapped build's parse under the stock app's name, and the stock file's old time
+# keeps that entry valid: after a boot without the module (DFRoot's Start at Boot off) or with the tweak turned off,
+# the stock app runs with the other build's manifest and crashes in a loop (#228: Smart Suggestions, then One UI Home).
+SWAP_APKS="SamsungSmartSuggestions SketchBook CallAssistant SecSettingsIntelligence SecSettings EnvironmentAdaptiveDisplay MoseyApp SamsungCamera"
 restart_framework() {
   ril_settle
   old=$(pidof system_server); log "restarting the Android framework (screen goes black for ~20 s)"
+  # an entry cached by a restart that wasn't ours would be used by this one too: drop them, Android re-parses
+  for n in $SWAP_APKS; do rm -f /data/system/package_cache/*/$n-[0-9]*; done
   sync
   # Some Android 17 setups run a separate native zygote service, zygote_next, which a restart of zygote alone
   # leaves running with dead file descriptors ("Failed to poll server file descriptors: Bad file descriptor").
@@ -6237,8 +6244,7 @@ cleanup)
   fi
   wideflash_unpref && say "Camera's wide-lens flash setting restored"
   # parsed manifests of the apps the tweaks swap, in case a restart cached one; Android re-parses them
-  for n in SamsungSmartSuggestions SketchBook CallAssistant SecSettingsIntelligence SecSettings EnvironmentAdaptiveDisplay MoseyApp SamsungCamera; do
-    rm -f /data/system/package_cache/*/$n-[0-9]*; done
+  for n in $SWAP_APKS; do rm -f /data/system/package_cache/*/$n-[0-9]*; done
   if [ -e $V/india_simprompt ]; then
     pm enable $CIDMGR >/dev/null 2>&1; appops set $CIDMGR SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
     say "carrier-switch prompt (CID Manager) restored"
