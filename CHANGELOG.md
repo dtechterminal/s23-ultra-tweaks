@@ -2,7 +2,7 @@
 
 ## v1.8.42
 
-- **Fix: Quick Share's extension kept stopping with both `hideksu` and `airdrop` on** (#219). hideksu's mount-hiding daemon keeps the module's mounts for system apps, and takes the list of them before the apply's framework restart. Mosey, the system app that `airdrop` adds, only appears to the package manager after that restart, so it was missing from the list: the daemon hid the module's mounts from Mosey, Mosey found an empty `MoseyApp.apk`, started with no resources (`NullPointerException` in `handleBindApplication`) and crashed each time Quick Share opened it. The list now includes Mosey whenever `airdrop` is picked. Not tested on our phone.
+- **Fix: Quick Share's extension kept stopping with both `hideksu` and `airdrop` on** (#219). hideksu's mount-hiding daemon keeps the module's mounts for system apps, and takes the list of them before the apply's framework restart. Mosey, the system app that `airdrop` adds, only appears to the package manager after that restart, so it was missing from the list: the daemon hid the module's mounts from Mosey, Mosey found an empty `MoseyApp.apk`, started with no resources (`NullPointerException` in `handleBindApplication`) and crashed each time Quick Share opened it. The list now includes Mosey whenever `airdrop` is picked. The reporter (SCG20KDU1FZIF) confirmed the cause with hide-apps.txt's force-keep line `-com.google.android.mosey`, which has the same effect: Quick Share stopped crashing and "Share with Apple devices" appeared. Not tested on our phone.
 
 ## v1.8.41
 
