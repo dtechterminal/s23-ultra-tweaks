@@ -16,6 +16,7 @@ firmware S918U1-GZK4 SM-S918U1 XAA S918U1UES8GZK4/S918U1OYM8GZK4/S918U1UES8GZK4/
 firmware S918N-GZK3 SM-S918N KOO S918NKSS8GZK3/S918NOKR8GZK3/S918NKSU8GZIF/S918NKSS8GZK3
 firmware SC52D SC-52D DCM SC52DOMS1FZK7/SC52DQCM1FZK7/SC52DOMS1FZK7/SC52DOMS1FZK7
 firmware S918U-GZK4 SM-S918U TMB S918USQS8GZK4/S918UOYN8GZK4/S918USQS8GZK4/S918USQS8GZK4
+firmware SCG20 SCG20 KDI SCG20KDU1FZIF/SCG20QDI1FZIF/SCG20KDU1FZIF/SCG20KDU1FZIF
 #
 # survey <firmware id>: CI lists the SHA-256 of every file in that firmware's partitions (artifact
 # survey-<id>), to find where a payload's files come from. Remove the line once they're mapped.
@@ -45,6 +46,9 @@ SC52D/services.jar        SC52D  system:system/framework/services.jar           
 S918U-GZK4/services.jar   S918U-GZK4 system:system/framework/services.jar                        b97dc4cd4fb87d241f6ff658744b342b6a4dbd7726abd13573a1530fece86fb9
 S918U-GZK4/SystemUI.apk   S918U-GZK4 system_ext:priv-app/SystemUI/SystemUI.apk                   f776be9077ab247c709d11f9d79c6f2a1d54a11383a43b1cb5cd4fb7ceda0618
 S918U-GZK4/AODService_v80.apk S918U-GZK4 system:system/priv-app/AODService_v80/AODService_v80.apk d4f5074a952fb7d569e7fa4432d01c59552246ac51720c8ea03e550af2d21216
+SCG20/services.jar        SCG20  system:system/framework/services.jar                            -
+SCG20/SystemUI.apk        SCG20  system_ext:priv-app/SystemUI/SystemUI.apk                       -
+SCG20/AODService_v80.apk  SCG20  system:system/priv-app/AODService_v80/AODService_v80.apk        -
 # camerahdr
 S918W-BWKA/libhigh_dynamic_range.arcsoft.so                S918W-BWKA system:system/lib64/libhigh_dynamic_range.arcsoft.so                          2996bbdc81e056a00e1112146ee297b827a2ab6e7660137e143afd514ce8f693
 S918W-BWKA/liblow_light_hdr.arcsoft.so                     S918W-BWKA system:system/lib64/liblow_light_hdr.arcsoft.so                               ee0590d50715809313ed0bd8dee2502b2400b29e32b9d65a82ff6d518fd79827
