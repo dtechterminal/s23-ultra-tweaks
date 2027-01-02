@@ -7,6 +7,7 @@ AirDrop with iPhones and Macs, Wi-Fi 7, a 6 GHz hotspot, pro camera controls, Ga
 **[⬇️ Download the latest version](https://github.com/dtechterminal/s23-ultra-tweaks/releases/latest)** · [📖 Everything it does, in detail](docs/GUIDE.md)
 
 **What's new:**
+- **v1.8.42**: AirDrop and Wi-Fi 7 on the au Galaxy S23 Ultra (`SCG20`, firmware `SCG20KDU1FZIF`), and Quick Share no longer says its extension keeps stopping with Hide root and AirDrop both on. [All changes](CHANGELOG.md)
 - **v1.8.41**: Hide root, charging speed in watts and the Wi-Fi 7 icon on the au Galaxy S23 Ultra (`SCG20`, firmware `SCG20KDU1FZIF`). [All changes](CHANGELOG.md)
 - **v1.8.40**: The au Galaxy S23 Ultra (`SCG20`) is accepted by the installer, the module and the module page. [All changes](CHANGELOG.md)
 - **v1.8.39**: Microsoft Edge and other Chromium apps no longer make the framework restart after an apply (the apply now restarts the native zygote, `zygote_next`, and waits for it first).
