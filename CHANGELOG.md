@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.43
+
+- **Fix: Smart Suggestions and One UI Home kept crashing after `galaxyai` was turned off** (#228). Android keeps each app's parsed manifest in `/data/system/package_cache` and trusts it while it's newer than the APK. The apply drops the swapped apps' entries after its own framework restart, but any other restart while `galaxyai` is bound (system_server's watchdog, a soft reboot) caches the S24 build's parse again under the stock app's name. The stock file's old time keeps that entry valid, so after unpicking `galaxyai`, or after a boot without root, the stock Smart Suggestions ran with the S24 manifest (shown as version 7.3.30.13 with no icon) and crashed in a loop, taking One UI Home, copy/paste and the Gallery, My Files and Internet apps with it. Every framework restart now drops those entries first too, so turning the tweak off and applying clears them. A boot without root still can't: there, nothing of the module runs. Not tested on our phone.
+
 ## v1.8.42
 
 - **Fix: Quick Share's extension kept stopping with both `hideksu` and `airdrop` on** (#219). hideksu's mount-hiding daemon keeps the module's mounts for system apps, and takes the list of them before the apply's framework restart. Mosey, the system app that `airdrop` adds, only appears to the package manager after that restart, so it was missing from the list: the daemon hid the module's mounts from Mosey, Mosey found an empty `MoseyApp.apk`, started with no resources (`NullPointerException` in `handleBindApplication`) and crashed each time Quick Share opened it. The list now includes Mosey whenever `airdrop` is picked. The reporter (SCG20KDU1FZIF) confirmed the cause with hide-apps.txt's force-keep line `-com.google.android.mosey`, which has the same effect: Quick Share stopped crashing and "Share with Apple devices" appeared. Not tested on our phone.
